@@ -1,0 +1,42 @@
+# MSI2Function analysis environment (tool id: msi), guide sections 3.4 and 7.2.
+# Versions are deliberately loose until the M0 dry-run on osx-arm64 fixes them;
+# installs use only the per-platform lock file in locks/ (see locks/README.md).
+# massdataset and the patched msidataset are not on conda: they are installed
+# afterwards from vendor/*.tar.gz with R CMD INSTALL (guide section 7.3).
+name: msidataset
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - r-base=4.5            # local verification used R 4.5.2
+  # msidataset Imports (CRAN)
+  - r-data.table
+  - r-digest
+  - r-dplyr
+  - r-httr2
+  - r-jsonlite
+  - r-tibble
+  - r-yaml
+  - r-igraph              # Suggests, but some clustering code calls it
+  # msidataset Imports (Bioconductor) -- check osx-arm64 availability first (guide 7.4)
+  - bioconductor-cardinal # local verification used Cardinal 3.12.0 / CardinalIO 1.8.0
+  # massdataset 0.99.3 Imports
+  - bioconductor-complexheatmap
+  - bioconductor-summarizedexperiment
+  - bioconductor-s4vectors
+  - r-magrittr
+  - r-stringr
+  - r-rstudioapi
+  - r-ggplot2
+  - r-openxlsx
+  - r-crayon
+  - r-cli
+  - r-purrr
+  - r-pbapply
+  - r-readr
+  - r-rlang
+  - r-tidyselect>=1.1.2
+  - r-vctrs
+  - r-tidyr
+  # run_stage.R volcano.png uses base graphics through cairo (bundled with r-base on conda-forge)

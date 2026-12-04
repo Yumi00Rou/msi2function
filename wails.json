@@ -1,0 +1,21 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "MSI2Function",
+  "outputfilename": "MSI2Function",
+  "frontend:dir": "frontend",
+  "frontend:install": "npm ci",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "author": {
+    "name": "Shen Lab",
+    "email": ""
+  },
+  "info": {
+    "companyName": "Shen Lab",
+    "productName": "MSI2Function",
+    "productVersion": "0.1.0",
+    "copyright": "Copyright © 2026 Shen Lab",
+    "comments": "Mass spectrometry imaging analysis built on msidataset"
+  }
+}

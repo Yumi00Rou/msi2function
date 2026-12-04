@@ -1,0 +1,37 @@
+# MSI2Function tool descriptor: msidataset analysis environment.
+id: msi
+name: msidataset analysis environment
+version: 0.2.1.9000
+platforms: [osx-arm64]          # other platforms show "not supported on this system"
+entry: run_stage.R              # micromamba run -p <env> Rscript run_stage.R --config ... --outdir ...
+environment: environment.yml
+lock:
+  osx-arm64: locks/conda-osx-arm64.lock   # TODO: generate on macOS/CI, see locks/README.md
+lock_sha256:
+  osx-arm64: TODO
+
+msidataset:
+  repo: git@github.com:tidymass/msidataset.git   # private
+  tag: v0.2.1
+  base_commit: abb701748471910e5cc9cbfd03cf249cceffd86a
+  patch: msidataset-msi2function.patch
+  patch_sha256: b408ac19066ea02d742ef4cf473d63fb3fcf454c4190e711e41c204ca5b2e1f4
+  patched_version: 0.2.1.9000
+
+massdataset:
+  repo: https://github.com/tidymass/massdataset
+  version: 0.99.3
+  commit: 24c895abe9cd3ff422aaa620fb73335582efdd70   # HEAD 2026-03-04; differs from 0.99.2 (7f41b76) only in the Version field
+  # TODO: confirm this commit with the algorithm owner before release
+
+vendor:
+  # Built locally on Windows with R 4.5.2, R CMD build --no-build-vignettes
+  # (no pandoc locally). The tarballs embed build timestamps, so a CI rebuild
+  # gives different hashes: update these when CI produces the release tarballs.
+  - file: vendor/msidataset_0.2.1.9000.tar.gz
+    sha256: 06cf456832877552bff80b8f39a9fcbaf662eb196cd9568a9106b71b6900c987
+  - file: vendor/massdataset_0.99.3.tar.gz
+    sha256: d4474ae9cb9c8f2056ed8da165b7c3611ceece0e4d35ed0d8957788714680ec3
+
+needs_reference_for: [s4, s5, s6]   # tool id ref, MSIDATASET_REFERENCE_ROOT
+example: example/example_config.json

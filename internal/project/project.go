@@ -1,0 +1,588 @@
+// Package project reads and writes projects/<id>/project.json
+// (CONTRACT.md §4) and owns the step-status rules (CONTRACT.md §2).
+package project
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"msi2function/internal/apperr"
+	"msi2function/internal/fsutil"
+	"msi2function/internal/paths"
+)
+
+// Step status values (CONTRACT.md §2).
+const (
+	Ready        = "ready"
+	Running      = "running"
+	Done         = "done"
+	Insufficient = "insufficient"
+	Stale        = "stale"
+	Blocked      = "blocked"
+	Failed       = "failed"
+	Stopped      = "stopped"
+	Off          = "off"
+)
+
+// StepDef maps a UI step to run_pipeline stages (CONTRACT.md §1).
+type StepDef struct {
+	ID       string
+	To       string
+	Stages   []string
+	NeedsRef bool
+}
+
+// StepDefs in pipeline order.
+var StepDefs = []StepDef{
+	{"s1", "read_msi_data", []string{"read_msi_data"}, false},
+	{"s2", "define_roi", []string{"define_roi"}, false},
+	{"s3", "detect_de_features", []string{"detect_de_features"}, false},
+	{"s4", "match_spectral_library", []string{"generate_pseudo_ms2", "match_spectral_library"}, true},
+	{"s5", "calculate_mfc", []string{"calculate_mfc"}, true},
+	{"s6", "build_llm_evidence", []string{"embed_features", "select_k", "cluster_features", "select_representatives", "retrieve_neighbors", "build_llm_evidence"}, true},
+}
+
+// StepIndex returns the position of id in StepDefs, or -1.
+func StepIndex(id string) int {
+	for i, s := range StepDefs {
+		if s.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// Def returns the definition of step id.
+func Def(id string) (StepDef, bool) {
+	i := StepIndex(id)
+	if i < 0 {
+		return StepDef{}, false
+	}
+	return StepDefs[i], true
+}
+
+// Data describes the imported data files (paths relative to the project dir).
+type Data struct {
+	Format string   `json:"format"` // "imzml" | "csv"
+	Files  []string `json:"files"`
+	Bytes  int64    `json:"bytes"`
+	// CSV only (CONTRACT.md §5 input.mz): an m/z list file inside data/
+	// (MzFile) or the values themselves (Mz).
+	MzFile string    `json:"mzFile,omitempty"`
+	Mz     []float64 `json:"mz,omitempty"`
+}
+
+// Region is one label with its pixel count.
+type Region struct {
+	Name   string `json:"name"`
+	Pixels int    `json:"pixels"`
+}
+
+// Labels describes the imported region-label TSV.
+type Labels struct {
+	File    string   `json:"file"`
+	Regions []Region `json:"regions"`
+}
+
+type S2Params struct {
+	Reference  string   `json:"reference"`
+	Comparison string   `json:"comparison"`
+	Exclude    []string `json:"exclude"`
+}
+
+type S4Params struct {
+	IonMode string `json:"ionMode"`
+	Workers int    `json:"workers"`
+}
+
+type Params struct {
+	S2 *S2Params `json:"s2,omitempty"`
+	S4 *S4Params `json:"s4,omitempty"`
+	// s6 has no parameters: k is fixed at 2..8 by select_k() (CONTRACT.md §5 v0.1).
+}
+
+// StepState is the stored result of a step. Reason is only filled in views
+// (GetProject) to explain "blocked".
+type StepState struct {
+	Status  string `json:"status"`
+	LastRun string `json:"lastRun,omitempty"`
+	Exit    *int   `json:"exit,omitempty"`
+	// Error is the "ERROR: <message>" text of the last failed run.
+	Error string `json:"error,omitempty"`
+	// Note is the stage-status detail shown as a grey hint (CONTRACT.md §8),
+	// e.g. "UNRESOLVED_REGIONS: liver_core" or "de_features: 0".
+	Note   string `json:"note,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// Project is project.json.
+type Project struct {
+	ID      string                `json:"id"`
+	Name    string                `json:"name"`
+	Desc    string                `json:"desc"`
+	Created string                `json:"created"`
+	Data    *Data                 `json:"data"`
+	Labels  *Labels               `json:"labels"`
+	Params  Params                `json:"params"`
+	Steps   map[string]*StepState `json:"steps"`
+	Plan    []string              `json:"plan"`
+}
+
+// DefaultPlan is all six steps.
+func DefaultPlan() []string {
+	out := make([]string, len(StepDefs))
+	for i, s := range StepDefs {
+		out[i] = s.ID
+	}
+	return out
+}
+
+// New returns a fresh project with default parameters.
+func New(id, name string, workers int, now time.Time) *Project {
+	if workers <= 0 {
+		workers = 4
+	}
+	return &Project{
+		ID: id, Name: name, Created: now.UTC().Format(time.RFC3339),
+		Params: Params{
+			S4: &S4Params{IonMode: "negative", Workers: workers},
+		},
+		Steps: map[string]*StepState{},
+		Plan:  DefaultPlan(),
+	}
+}
+
+// ---------------------------------------------------------------- statuses
+
+func hasResult(status string) bool { return status == Done || status == Insufficient }
+
+// MarkStale marks steps with a result as stale. With all=true every step is
+// affected (s2 regions, s4 ion mode, new data or labels: guide §8.3 — the
+// run_pipeline config hash changes, so the whole checkpoint chain is
+// invalid). Otherwise fromStep and everything downstream is affected.
+func MarkStale(p *Project, fromStep string, all bool) {
+	start := 0
+	if !all {
+		start = StepIndex(fromStep)
+		if start < 0 {
+			return
+		}
+	}
+	if p.Steps == nil {
+		p.Steps = map[string]*StepState{}
+	}
+	for _, s := range StepDefs[start:] {
+		if st := p.Steps[s.ID]; st != nil && hasResult(st.Status) {
+			st.Status = Stale
+		}
+	}
+}
+
+// Requirements says what the environment provides for computing views.
+type Requirements struct {
+	MsiInstalled bool
+	RefInstalled bool
+}
+
+// View returns a copy of p whose Steps hold the effective status of every
+// step: stored results win; otherwise ready/blocked/off are derived.
+func View(p *Project, req Requirements) *Project {
+	cp := *p
+	cp.Steps = map[string]*StepState{}
+	inPlan := map[string]bool{}
+	for _, id := range p.Plan {
+		inPlan[id] = true
+	}
+	prevOK := true
+	for _, def := range StepDefs {
+		var st StepState
+		if s := p.Steps[def.ID]; s != nil {
+			st = *s
+			st.Reason = ""
+		}
+		reason := blockReason(p, def, req)
+		switch {
+		case !inPlan[def.ID]:
+			st.Status = Off
+		case st.Status == "" || st.Status == Ready || st.Status == Blocked:
+			if reason == "" && !prevOK {
+				reason = "upstream"
+			}
+			if reason != "" {
+				st.Status, st.Reason = Blocked, reason
+			} else {
+				st.Status = Ready
+			}
+		}
+		if inPlan[def.ID] {
+			prevOK = st.Status == Done
+		}
+		cp.Steps[def.ID] = &st
+	}
+	return &cp
+}
+
+// blockReason is a short machine code the UI translates.
+func blockReason(p *Project, def StepDef, req Requirements) string {
+	if !req.MsiInstalled {
+		return "tool:msi"
+	}
+	if def.NeedsRef && !req.RefInstalled {
+		return "tool:ref"
+	}
+	switch def.ID {
+	case "s1":
+		if p.Data == nil || len(p.Data.Files) == 0 {
+			return "data"
+		}
+	case "s2", "s3":
+		if p.Labels == nil {
+			return "labels"
+		}
+		if p.Params.S2 == nil || p.Params.S2.Reference == "" || p.Params.S2.Comparison == "" {
+			return "params:s2"
+		}
+	}
+	return ""
+}
+
+// ---------------------------------------------------------------- params
+
+// ApplyParams validates raw (JSON of the step's params object) and stores
+// it. It marks steps stale per CONTRACT.md §2 and reports whether anything changed.
+func ApplyParams(p *Project, stepID string, raw []byte) (bool, error) {
+	switch stepID {
+	case "s2":
+		var v S2Params
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return false, apperr.New("区域参数格式不对。", err)
+		}
+		if err := validateS2(p, &v); err != nil {
+			return false, err
+		}
+		if p.Params.S2 != nil && equalS2(*p.Params.S2, v) {
+			return false, nil
+		}
+		p.Params.S2 = &v
+		MarkStale(p, "s1", true)
+	case "s4":
+		var v S4Params
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return false, apperr.New("第 04 步参数格式不对。", err)
+		}
+		if v.IonMode == "" {
+			v.IonMode = "negative"
+		}
+		if v.IonMode != "negative" && v.IonMode != "positive" {
+			return false, apperr.Msg("离子模式只能是负离子或正离子。")
+		}
+		if v.Workers <= 0 {
+			v.Workers = 4
+		}
+		if v.Workers > 64 {
+			return false, apperr.Msg("并行数不能超过 64。")
+		}
+		old := p.Params.S4
+		if old != nil && *old == v {
+			return false, nil
+		}
+		p.Params.S4 = &v
+		if old == nil || old.IonMode != v.IonMode {
+			MarkStale(p, "s1", true)
+		} else {
+			MarkStale(p, "s4", false)
+		}
+	case "plan":
+		// The run plan only; upstream statuses are not touched (CONTRACT.md §8).
+		var v struct {
+			Plan []string `json:"plan"`
+		}
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return false, apperr.New("运行计划格式不对。", err)
+		}
+		want := map[string]bool{}
+		for _, id := range v.Plan {
+			if StepIndex(id) < 0 {
+				return false, apperr.Msg(fmt.Sprintf("未知步骤 %s。", id))
+			}
+			want[id] = true
+		}
+		plan := []string{}
+		for _, d := range StepDefs {
+			if want[d.ID] {
+				plan = append(plan, d.ID)
+			}
+		}
+		if equalStrings(plan, p.Plan) {
+			return false, nil
+		}
+		p.Plan = plan
+	default:
+		return false, apperr.Msg(fmt.Sprintf("步骤 %s 没有可保存的参数。", stepID))
+	}
+	return true, nil
+}
+
+func validateS2(p *Project, v *S2Params) error {
+	v.Reference = strings.TrimSpace(v.Reference)
+	v.Comparison = strings.TrimSpace(v.Comparison)
+	if v.Reference == "" || v.Comparison == "" {
+		return apperr.Msg("请选择参照区和对比区。")
+	}
+	if v.Reference == v.Comparison {
+		return apperr.Msg("参照区和对比区不能是同一个区域。")
+	}
+	if v.Exclude == nil {
+		v.Exclude = []string{}
+	}
+	ex := v.Exclude[:0]
+	seen := map[string]bool{}
+	for _, e := range v.Exclude {
+		e = strings.TrimSpace(e)
+		if e == "" || e == v.Reference || e == v.Comparison || seen[e] {
+			continue
+		}
+		seen[e] = true
+		ex = append(ex, e)
+	}
+	v.Exclude = ex
+	if p.Labels != nil {
+		known := map[string]bool{}
+		for _, r := range p.Labels.Regions {
+			known[r.Name] = true
+		}
+		for _, n := range []string{v.Reference, v.Comparison} {
+			if !known[n] {
+				return apperr.Msg(fmt.Sprintf("标注文件里没有区域 %q。", n))
+			}
+		}
+	}
+	return nil
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func equalS2(a, b S2Params) bool {
+	if a.Reference != b.Reference || a.Comparison != b.Comparison || len(a.Exclude) != len(b.Exclude) {
+		return false
+	}
+	x := append([]string(nil), a.Exclude...)
+	y := append([]string(nil), b.Exclude...)
+	sort.Strings(x)
+	sort.Strings(y)
+	for i := range x {
+		if x[i] != y[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// ---------------------------------------------------------------- store
+
+// Store serialises read-modify-write access to project.json files.
+type Store struct {
+	Layout paths.Layout
+	mu     sync.Mutex
+	now    func() time.Time
+}
+
+func NewStore(l paths.Layout) *Store { return &Store{Layout: l, now: time.Now} }
+
+func (s *Store) file(id string) string { return filepath.Join(s.Layout.Project(id), "project.json") }
+
+// ErrNotFound is returned for unknown project ids.
+var ErrNotFound = errors.New("project not found")
+
+func (s *Store) read(id string) (*Project, error) {
+	if !paths.SafeID(id) {
+		return nil, apperr.New("项目编号不合法。", fmt.Errorf("bad project id %q", id))
+	}
+	var p Project
+	if err := fsutil.ReadJSON(s.file(id), &p); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, apperr.New("找不到这个项目，可能已被删除。", ErrNotFound)
+		}
+		return nil, apperr.New("项目文件读不出来，可能已损坏。", err)
+	}
+	if p.Steps == nil {
+		p.Steps = map[string]*StepState{}
+	}
+	if p.Plan == nil {
+		p.Plan = DefaultPlan()
+	}
+	return &p, nil
+}
+
+func (s *Store) write(p *Project) error {
+	if err := fsutil.WriteJSON(s.file(p.ID), p); err != nil {
+		return apperr.New("项目文件保存失败。", err)
+	}
+	return nil
+}
+
+// Get reads a project.
+func (s *Store) Get(id string) (*Project, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.read(id)
+}
+
+// Update applies fn to the stored project and writes it back if fn succeeds.
+func (s *Store) Update(id string, fn func(*Project) error) (*Project, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, err := s.read(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := fn(p); err != nil {
+		return nil, err
+	}
+	if err := s.write(p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// List returns all readable projects, newest first. Unreadable folders are skipped.
+func (s *Store) List() ([]*Project, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ents, err := os.ReadDir(s.Layout.Projects())
+	if errors.Is(err, os.ErrNotExist) {
+		return []*Project{}, nil
+	}
+	if err != nil {
+		return nil, apperr.New("项目文件夹读不出来。", err)
+	}
+	out := []*Project{}
+	for _, e := range ents {
+		if !e.IsDir() || !paths.SafeID(e.Name()) {
+			continue
+		}
+		if p, err := s.read(e.Name()); err == nil {
+			out = append(out, p)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Created > out[j].Created })
+	return out, nil
+}
+
+// Create makes projects/<id>/ with data/, cache/, runs/ and project.json.
+func (s *Store) Create(name, desc string, workers int) (*Project, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, apperr.Msg("项目名称不能为空。")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	base := Slug(name)
+	if base == "" {
+		base = "p-" + now.Format("20060102-150405")
+	}
+	id := base
+	for i := 2; fsutil.Exists(s.Layout.Project(id)); i++ {
+		id = fmt.Sprintf("%s-%d", base, i)
+	}
+	for _, d := range []string{s.Layout.ProjectData(id), s.Layout.Cache(id), s.Layout.Runs(id)} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return nil, apperr.New("无法创建项目文件夹，请检查数据目录是否可写。", err)
+		}
+	}
+	p := New(id, name, workers, now)
+	p.Desc = strings.TrimSpace(desc)
+	if err := s.write(p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// Rename changes the display name (the id and folder stay).
+func (s *Store) Rename(id, name string) (*Project, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, apperr.Msg("项目名称不能为空。")
+	}
+	return s.Update(id, func(p *Project) error { p.Name = name; return nil })
+}
+
+// Delete removes the whole project folder.
+func (s *Store) Delete(id string) error {
+	if !paths.SafeID(id) {
+		return apperr.Msg("项目编号不合法。")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	dir := s.Layout.Project(id)
+	if !fsutil.Exists(filepath.Join(dir, "project.json")) {
+		return apperr.New("找不到这个项目，可能已被删除。", ErrNotFound)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return apperr.New("删除项目失败，可能有文件正被其他程序占用。", err)
+	}
+	return nil
+}
+
+// RecoverInterrupted turns "running" left over from a crash into "stopped".
+func (s *Store) RecoverInterrupted() {
+	ps, _ := s.List()
+	for _, p := range ps {
+		dirty := false
+		for _, st := range p.Steps {
+			if st.Status == Running {
+				st.Status = Stopped
+				dirty = true
+			}
+		}
+		if dirty {
+			_, _ = s.Update(p.ID, func(q *Project) error {
+				for _, st := range q.Steps {
+					if st.Status == Running {
+						st.Status = Stopped
+					}
+				}
+				return nil
+			})
+		}
+	}
+}
+
+// Slug turns a display name into an ASCII id; non-ASCII names give "".
+func Slug(name string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(name) {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+			dash = false
+		case !dash && b.Len() > 0:
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	out := strings.TrimRight(b.String(), "-")
+	if len(out) > 48 {
+		out = strings.TrimRight(out[:48], "-")
+	}
+	return out
+}

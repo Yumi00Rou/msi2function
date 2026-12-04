@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime entitlements for MSI2Function.app (guide §12.2).
+  Intentionally empty: add an entitlement only after something is actually
+  blocked, and write the reason next to it here.
+  Do NOT enable com.apple.security.app-sandbox: it would stop the app from
+  running the micromamba/R environment downloaded into ~/MSI2Function (guide §9).
+-->
+<plist version="1.0">
+<dict>
+</dict>
+</plist>

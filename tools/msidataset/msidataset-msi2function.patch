@@ -1,0 +1,856 @@
+diff --git a/DESCRIPTION b/DESCRIPTION
+index ef1b694..b4b6730 100644
+--- a/DESCRIPTION
++++ b/DESCRIPTION
+@@ -1,6 +1,6 @@
+ Package: msidataset
+ Title: Mass Spectrometry Imaging Dataset Tools
+-Version: 0.2.1
++Version: 0.2.1.9000
+ Authors@R: c(
+     person("Xiaoyu", "Xu", email = "XIAOYU021@e.ntu.edu.sg", role = c("aut", "cre")),
+     person("Xiaotao", "Shen", email = "xiaotao.shen@outlook.com", role = "aut",
+diff --git a/NEWS.md b/NEWS.md
+index 875cb35..02d7c1b 100644
+--- a/NEWS.md
++++ b/NEWS.md
+@@ -1,3 +1,13 @@
++# msidataset (development version)
++
++- `detect_de_features()` compares two user-chosen region labels (`regions`) and
++  leaves out `exclude` labels; spectral matching and MFC scoring follow the
++  recorded exclusion. Defaults reproduce the liver workflow.
++- Spectral matching and MFC scoring accept `ion_mode = "positive"`
++  ([M+H]⁺, [M+Na]⁺, [M+K]⁺) with user-supplied positive-mode resources.
++- `run_pipeline()` gains a `progress` callback and `config$de` and
++  `config$ion_mode` options.
++
+ # msidataset 0.2.1
+ 
+ - Organize reference resources under a single archive root and accept custom
+diff --git a/R/calculate_mfc.R b/R/calculate_mfc.R
+index 4920b14..de55515 100644
+--- a/R/calculate_mfc.R
++++ b/R/calculate_mfc.R
+@@ -18,12 +18,18 @@
+ #'   With NULL, use the package reference lock and verify its SHA-256 hashes.
+ #'   Set `MSIDATASET_REFERENCE_ROOT` to the root of the reference archive.
+ #'   An optional `ms1_project_root` defaults to the MS1 library directory.
+-#' @details Only negative ion mode is currently supported (`[M−H]⁻`, `[M+Cl]⁻`).
+-#'   If supplied, the resource declaration `ion_mode` must be `"negative"`.
++#' @param ion_mode `"negative"` or `"positive"`. By default, the mode recorded
++#'   by [match_spectral_library()], otherwise `"negative"`.
++#' @details Negative ion mode scores `[M−H]⁻` and `[M+Cl]⁻`; positive ion mode
++#'   scores `[M+H]⁺`, `[M+Na]⁺` and `[M+K]⁺`. The bundled reference lock covers
++#'   negative ion mode only. A resource declaration `ion_mode`, if supplied,
++#'   must equal the requested mode.
+ #' @return The mass_dataset with candidates, excluded rows, and the full MFC
+ #'   result recorded in process_info.
+ #' @export
+-calculate_mfc <- function(object, step6 = NULL, output_dir, resources = NULL) {
++calculate_mfc <- function(object, step6 = NULL, output_dir, resources = NULL, ion_mode = NULL) {
++  if (is.null(ion_mode)) ion_mode <- .msi_recorded_ion_mode(object)
++  ion_mode <- .msi_normalize_ion_mode(if (is.null(ion_mode)) 'negative' else ion_mode)
+   if (is.null(step6)) {
+     keys <- grep('^match_spectral_library(_[0-9]+)?$', names(object@process_info), value=TRUE)
+     if (!length(keys)) stop('No spectral library match result is available', call.=FALSE)
+@@ -55,7 +61,7 @@ calculate_mfc <- function(object, step6 = NULL, output_dir, resources = NULL) {
+     return(.msidataset_append_step(object, 'calculate_mfc',
+       list(status='UNRESOLVED_ROI', missing_roi=which(is.na(object@sample_info$region))),
+       list(status='UNRESOLVED_ROI')))
+-  use <- object@sample_info$region != 'VESSEL'
++  use <- !(object@sample_info$region %in% .msidataset_excluded_regions(object))
+   s <- object@sample_info[use,,drop=FALSE]
+   if (nrow(s) != nrow(step6@sample_info) ||
+       !all(s$x == step6@sample_info$x & s$y == step6@sample_info$y))
+@@ -106,16 +112,16 @@ calculate_mfc <- function(object, step6 = NULL, output_dir, resources = NULL) {
+     step6@variable_info <- old_vars
+   }
+   step6@pseudo_ms2$pseudo_ms2_table <- query
+-  lock <- .msi_resource_entries(resources)
++  lock <- .msi_resource_entries(resources, ion_mode)
+   required <- c('matching_config', 'ms1_library', 'ms1_project_root', 'vector_ids')
+   provenance <- .msi_verify_resources(lock, required, locked = is.null(resources))
+   paths <- lapply(lock[required], `[[`, 'path')
+   cfg <- yaml::read_yaml(paths$matching_config)
+-  .msi_check_ion_mode(cfg$mfc$ion_mode)
+-  .msi_check_ion_mode(cfg$run$ion_mode)
++  .msi_check_ion_mode(cfg$mfc$ion_mode, ion_mode)
++  .msi_check_ion_mode(cfg$run$ion_mode, ion_mode)
+   if (is.null(resources)) .msi_check_locked_ms1_path(cfg$mfc$ms1_library_path, lock$ms1_library)
+-  adducts <- c('[M-H]-','[M+Cl]-')
+-  fmc <- utils::modifyList(cfg$mfc,list(enabled=TRUE,ion_mode='negative',
++  adducts <- .msi_mode_adducts(ion_mode)
++  fmc <- utils::modifyList(cfg$mfc,list(enabled=TRUE,ion_mode=ion_mode,
+     ms1_flat_project_root=paths$ms1_project_root,ms1_library_path=paths$ms1_library,
+     sample_mode=cfg$run$sample_mode,analysis_domain=cfg$run$analysis_domain,
+     ms1_mz_source=cfg$mfc$ms1_mz_source,allowed_adducts=adducts))
+@@ -126,21 +132,21 @@ calculate_mfc <- function(object, step6 = NULL, output_dir, resources = NULL) {
+     q_value_cutoff=cfg$annotation$q_value_cutoff,keep_all=TRUE,decoy_strategy='peak_shift',
+     fdr_method='target_decoy',candidate_source_for_step7=cfg$annotation$candidate_source_for_step7,
+     reverse_masked_cosine_threshold=0,S_SAS_threshold=cfg$annotation$candidate_sas_cutoff,
+-    primary_spectral_score='reverse_masked_cosine',ppm=15,ion_mode='negative',
+-    fmc_annotation=fmc,ms1_matching=ms1,fmc_ion_mode='negative',output_dir=output_dir),
++    primary_spectral_score='reverse_masked_cosine',ppm=15,ion_mode=ion_mode,
++    fmc_annotation=fmc,ms1_matching=ms1,fmc_ion_mode=ion_mode,output_dir=output_dir),
+     warning=function(w) {
+       if (conditionMessage(w) %in% c(
+         '7_annotate_compounds is retained for compatibility; use calculate_score for canonical scoring.',
+         'FMC is now Module 8. Please call calculate_mfc() after calculate_score().'))
+         invokeRestart('muffleWarning')
+     })
+-  scored <- .legacy_calculate_mfc(scored, fmc_config=fmc, ion_mode='negative', output_dir=output_dir)
++  scored <- .legacy_calculate_mfc(scored, fmc_config=fmc, ion_mode=ion_mode, output_dir=output_dir)
+   # The reference workflow applied its filter after the scorer's CSV serialization. Preserve that
+   # exact round trip: it can affect the equality of tied scores.
+   all <- utils::read.csv(file.path(output_dir,'tables','mfc_final_candidates_all_ranked.csv'),check.names=FALSE)
+   ids <- data.table::fread(paths$vector_ids,select='HMDB_ID',showProgress=FALSE)$HMDB_ID
+   filtered <- .mfc_filter_candidates(all,ids)
+-  info <- list(status='OK',ion_mode='negative',adducts=adducts,source='Spectral match evidence',
++  info <- list(status='OK',ion_mode=ion_mode,adducts=adducts,source='Spectral match evidence',
+                resource_source=if (is.null(resources)) 'reference_lock' else 'user',
+                resources=provenance, time=as.character(Sys.time()))
+   .msidataset_append_step(object,'calculate_mfc',list(status='OK',query=query,
+diff --git a/R/detect_de_features.R b/R/detect_de_features.R
+index 1e9e0ba..6afd937 100644
+--- a/R/detect_de_features.R
++++ b/R/detect_de_features.R
+@@ -1,15 +1,21 @@
+ #' Detect spatial-block differential features
+ #'
+-#' Compare paired periportal and pericentral tile means after mean-TIC
+-#' normalization. Tiles in one section are spatial blocks, not biological
+-#' replicates. Accept a mass_dataset or matrices.
++#' Compare paired tile means of two regions after mean-TIC normalization.
++#' Tiles in one section are spatial blocks, not biological replicates.
++#' Accept a mass_dataset or matrices. The defaults reproduce the liver
++#' reference workflow (periportal versus pericentral, vessels excluded).
++#' Pixels in other regions take no part in the comparison.
+ #'
+ #' @param xy A mass_dataset or a two-column numeric matrix of pixel coordinates.
+ #' @param tic Positive TIC for each pixel.
+ #' @param intensity Pixel-by-feature numeric matrix of unnormalised intensity.
+-#' @param region Pixel region labels, including `periportal`, `pericentral`,
+-#'   and `VESSEL`.
++#' @param region Pixel region labels.
+ #' @param feature_id Feature identifiers in the same order as columns.
++#' @param regions Two distinct region labels to compare. Fold changes are
++#'   `regions[2]` over `regions[1]`; `direction` names the higher region.
++#' @param exclude Region labels left out when choosing the pseudocount
++#'   epsilon. Later spectral matching and MFC scoring also leave out pixels
++#'   with these labels. It must not contain either compared region.
+ #' @return A tibble of all features with log2 fold change, p value, FDR,
+ #'   direction, selection flag and tile count; `process_info` attribute
+ #'   records the frozen parameters and epsilon. For a mass_dataset input,
+@@ -18,14 +24,22 @@
+ #' \dontrun{detect_de_features(xy, tic, intensity, region, feature_id)}
+ #' @seealso [stats::wilcox.test()], [stats::p.adjust()]
+ #' @export
+-detect_de_features <- function(xy, tic = NULL, intensity = NULL, region = NULL, feature_id = NULL) {
++detect_de_features <- function(xy, tic = NULL, intensity = NULL, region = NULL, feature_id = NULL,
++                               regions = c("periportal", "pericentral"), exclude = "VESSEL") {
++  regions <- .msi_check_regions(regions, exclude)
++  exclude <- if (is.null(exclude)) character() else as.character(exclude)
+   if (methods::is(xy, "mass_dataset")) {
+     object <- xy
+     i <- .msidataset_inputs(object, require_roi = TRUE)
+     bad <- .msidataset_input_problems(i, require_region = TRUE)
+     if (length(bad)) return(.msidataset_append_step(object, "detect_de_features",
+       list(status = "UNRESOLVED_INPUT", problems = bad), list(status = "UNRESOLVED_INPUT")))
+-    result <- detect_de_features(i$xy, i$tic, i$intensity, i$region, i$feature_id)
++    missing <- setdiff(regions, unique(i$region))
++    if (length(missing)) return(.msidataset_append_step(object, "detect_de_features",
++      list(status = "UNRESOLVED_REGIONS", missing_regions = missing),
++      list(status = "UNRESOLVED_REGIONS", regions = regions, exclude_regions = exclude)))
++    result <- detect_de_features(i$xy, i$tic, i$intensity, i$region, i$feature_id,
++                                 regions = regions, exclude = exclude)
+     return(.msidataset_append_step(object, "detect_de_features", result))
+   }
+   xy <- as.matrix(xy); intensity <- as.matrix(intensity)
+@@ -36,14 +50,14 @@ detect_de_features <- function(xy, tic = NULL, intensity = NULL, region = NULL,
+       any(!is.finite(tic) | tic <= 0) || any(!is.finite(intensity)))
+     stop("Invalid pixel inputs", call. = FALSE)
+   values <- intensity * (mean(tic) / tic)
+-  pos <- values[region != "VESSEL", , drop = FALSE]
++  pos <- values[!(region %in% exclude), , drop = FALSE]
+   pos <- pos[pos > 0]
+-  if (!length(pos)) stop("No positive non-vessel intensities", call. = FALSE)
++  if (!length(pos)) stop("No positive intensities outside the excluded regions", call. = FALSE)
+   epsilon <- min(pos) / 2
+   rm(pos)
+   tile <- floor(sweep(xy, 2L, apply(xy, 2L, min), "-") / 20)
+   tile_id <- paste(tile[, 1], tile[, 2], sep = ":")
+-  pp <- region == "periportal"; pc <- region == "pericentral"
++  pp <- region == regions[1]; pc <- region == regions[2]
+   pp_count <- table(tile_id[pp]); pc_count <- table(tile_id[pc])
+   valid <- intersect(names(pp_count)[pp_count >= 30], names(pc_count)[pc_count >= 30])
+   if (!length(valid)) stop("No valid paired tiles", call. = FALSE)
+@@ -65,10 +79,10 @@ detect_de_features <- function(xy, tic = NULL, intensity = NULL, region = NULL,
+   }, numeric(1))
+   avg <- unname(colMeans(fc)); fdr <- stats::p.adjust(p, method = "BH")
+   ans <- tibble::tibble(feature_id = as.character(feature_id), log2FC = avg,
+-    p_value = p, fdr = fdr, direction = ifelse(avg > 0, "pericentral", ifelse(avg < 0, "periportal", "undetermined")),
++    p_value = p, fdr = fdr, direction = ifelse(avg > 0, regions[2], ifelse(avg < 0, regions[1], "undetermined")),
+     is_de = fdr < 0.05 & abs(avg) > 0.25, n_tiles = length(valid))
+   attr(ans, "process_info") <- list(function_name = "detect_de_features", tile_pixels = 20L,
+-    region_min_pixels = 30L, epsilon = epsilon, method = "paired Wilcoxon, two-sided, auto exact/normal, no continuity correction; BH",
++    region_min_pixels = 30L, regions = regions, exclude_regions = exclude, epsilon = epsilon, method = "paired Wilcoxon, two-sided, auto exact/normal, no continuity correction; BH",
+     fdr_lt = 0.05, absolute_log2fc_gt = 0.25, time = as.character(Sys.time()))
+   ans
+ }
+diff --git a/R/match_spectral_library.R b/R/match_spectral_library.R
+index e8b449f..006a042 100644
+--- a/R/match_spectral_library.R
++++ b/R/match_spectral_library.R
+@@ -8,14 +8,19 @@
+ #'
+ #' @param object A mass_dataset with ROI labels and generate_pseudo_ms2 history.
+ #' @param config A list containing an existing writable `output_dir`. Optionally
+-#'   `workers` sets the number of reverse matching workers (default 4).
++#'   `workers` sets the number of reverse matching workers (default 4) and
++#'   `ion_mode` is `"negative"` (default) or `"positive"`.
+ #' @param resources Optional named list or YAML file supplying `matching_config`, `ms1_library`, and `ms2_library`.
+ #'   Each entry is a path or a list with `path` and optional `sha256`.
+ #'   Relative paths in YAML resolve against the YAML file's directory.
+ #'   With NULL, use the package reference lock and verify its SHA-256 hashes.
+ #'   Set `MSIDATASET_REFERENCE_ROOT` to the root of the reference archive.
+-#' @details Only negative ion mode is currently supported (`[M−H]⁻`, `[M+Cl]⁻`).
+-#'   If supplied, the resource declaration `ion_mode` must be `"negative"`.
++#' @details Negative ion mode matches `[M−H]⁻` and `[M+Cl]⁻`; positive ion
++#'   mode matches `[M+H]⁺`, `[M+Na]⁺` and `[M+K]⁺`. The bundled reference lock
++#'   covers negative ion mode only, so positive ion mode requires `resources`
++#'   with positive-mode libraries. A resource declaration `ion_mode`, if
++#'   supplied, must equal the requested mode. Pixels in regions excluded by
++#'   [detect_de_features()] are left out (`VESSEL` for earlier objects).
+ #' @return The input mass_dataset with a match_spectral_library process record;
+ #'   its result contains `step6`, an msi_dataset usable by calculate_mfc, or an
+ #'   unresolved status with retained input evidence.
+@@ -25,11 +30,13 @@ match_spectral_library <- function(object, config, resources = NULL) {
+   if (!is.list(config) || length(config$output_dir) != 1L ||
+       !dir.exists(config$output_dir) || file.access(config$output_dir, 2L) != 0L)
+     stop('config$output_dir must be an existing writable directory', call.=FALSE)
+-  unexpected <- setdiff(names(config), c('output_dir','workers'))
++  unexpected <- setdiff(names(config), c('output_dir','workers','ion_mode'))
+   if (length(unexpected)) stop('Unknown config fields: ', paste(unexpected, collapse=', '), call.=FALSE)
+   workers <- if (is.null(config$workers)) 4L else config$workers
+   if (length(workers)!=1L || is.na(workers) || !is.numeric(workers) || !is.finite(workers) || workers < 1 || workers != floor(workers))
+     stop('config$workers must be a positive integer', call.=FALSE)
++  ion_mode <- .msi_normalize_ion_mode(if (is.null(config$ion_mode)) 'negative' else config$ion_mode)
++  excluded <- .msidataset_excluded_regions(object)
+   keys <- grep('^generate_pseudo_ms2(_[0-9]+)?$', names(object@process_info), value=TRUE)
+   if (!length(keys)) stop('generate_pseudo_ms2 must run first', call.=FALSE)
+   pairs <- object@process_info[[tail(keys,1L)]]$result
+@@ -51,21 +58,21 @@ match_spectral_library <- function(object, config, resources = NULL) {
+   if (length(bad_intensity)) return(unresolved('UNRESOLVED_INTENSITY', bad_intensity))
+   if (any(!is.finite(object@sample_info$tic) | object@sample_info$tic <= 0))
+     return(unresolved('UNRESOLVED_TIC', which(!is.finite(object@sample_info$tic) | object@sample_info$tic <= 0)))
+-  if (!any(object@sample_info$region != 'VESSEL')) return(unresolved('UNRESOLVED_EMPTY_ROI', object@sample_info$region))
++  if (!any(!(object@sample_info$region %in% excluded))) return(unresolved('UNRESOLVED_EMPTY_ROI', object@sample_info$region))
+   query <- .mfc_prepare_pseudo(object, pairs)
+   if (any(query$preparation_status != 'ok')) return(unresolved('UNRESOLVED_QUERY', query))
+   if (anyDuplicated(query[c('precursor_feature_id','fragment_feature_id')]))
+     return(unresolved('UNRESOLVED_DUPLICATE_QUERY', query))
+   if (any(!is.finite(query$anchor_mz) | !is.finite(query$peak_mz)))
+     return(unresolved('UNRESOLVED_QUERY_MZ', query))
+-  lock <- .msi_resource_entries(resources)
++  lock <- .msi_resource_entries(resources, ion_mode)
+   required <- c('ms2_library', 'matching_config', 'ms1_library')
+   provenance <- .msi_verify_resources(lock, required, locked = is.null(resources))
+   cfg <- yaml::read_yaml(lock$matching_config$path)
+-  .msi_check_ion_mode(cfg$mfc$ion_mode)
+-  .msi_check_ion_mode(cfg$run$ion_mode)
++  .msi_check_ion_mode(cfg$mfc$ion_mode, ion_mode)
++  .msi_check_ion_mode(cfg$run$ion_mode, ion_mode)
+   if (is.null(resources)) .msi_check_locked_ms1_path(cfg$mfc$ms1_library_path, lock$ms1_library)
+-  use <- object@sample_info$region != 'VESSEL'
++  use <- !(object@sample_info$region %in% excluded)
+   s <- object@sample_info[use,,drop=FALSE]
+   v$feature_id <- v$variable_id
+   v$observed_mz_full <- masses$observed_mz_full
+@@ -92,7 +99,7 @@ match_spectral_library <- function(object, config, resources = NULL) {
+   legacy <- `5_calculate_flash_entropy`(legacy,spectral_library=view,ppm=15,mz_tol_da=NULL,
+     top_n_entropy_candidates=cfg$flash_entropy$top_n_candidates,top_n_spectra=cfg$flash_entropy$top_n_spectra,
+     top_n_compounds=cfg$flash_entropy$top_n_compounds,max_spectra_per_compound=cfg$flash_entropy$max_spectra_per_compound,
+-    min_library_peaks=cfg$library$min_peaks,precursor_filter=TRUE,precursor_tol=.05,polarity='negative',
++    min_library_peaks=cfg$library$min_peaks,precursor_filter=TRUE,precursor_tol=.05,polarity=ion_mode,
+     min_match_fe=cfg$flash_entropy$min_matches,min_s_fe=cfg$flash_entropy$min_score,
+     output_dir=config$output_dir,tolerance_contract=contract)
+   legacy <- `6_reverse_match`(legacy,use_flash_hits=TRUE,use_archive_hits=FALSE,fragment_tolerance_ppm=15,
+@@ -106,5 +113,6 @@ match_spectral_library <- function(object, config, resources = NULL) {
+       queries_without_candidates=setdiff(unique(query$anchor_feature_id),
+         unique(legacy@annotation_results$entropy_candidates$anchor_feature_id))),
+     list(status='OK',resource_source=if (is.null(resources)) 'reference_lock' else 'user',
+-         resources=provenance,workers=as.integer(workers),tolerance_contract=contract))
++         resources=provenance,workers=as.integer(workers),ion_mode=ion_mode,
++         excluded_regions=excluded,tolerance_contract=contract))
+ }
+diff --git a/R/msidataset_object_helpers.R b/R/msidataset_object_helpers.R
+index 3540dce..83ead95 100644
+--- a/R/msidataset_object_helpers.R
++++ b/R/msidataset_object_helpers.R
+@@ -73,3 +73,24 @@
+   if (require_mz && any(!is.finite(i$mz))) problems$invalid_mz <- which(!is.finite(i$mz))
+   problems
+ }
++
++.msi_check_regions <- function(regions, exclude = NULL) {
++  if (!is.character(regions) || length(regions) != 2L || anyNA(regions) ||
++      any(!nzchar(regions)) || regions[1] == regions[2])
++    stop("regions must name two different region labels", call. = FALSE)
++  if (!is.null(exclude) && (!is.character(exclude) || anyNA(exclude)))
++    stop("exclude must be a character vector of region labels", call. = FALSE)
++  if (any(regions %in% exclude))
++    stop("A compared region cannot also be excluded", call. = FALSE)
++  regions
++}
++
++# Region labels left out of spectral matching and MFC scoring: those recorded
++# by the latest differential analysis, or vessels for earlier objects.
++.msidataset_excluded_regions <- function(object) {
++  keys <- grep("^detect_de_features(_[0-9]+)?$", names(object@process_info), value = TRUE)
++  if (!length(keys)) return("VESSEL")
++  params <- object@process_info[[utils::tail(keys, 1L)]]$parameters
++  if (is.null(params) || !"exclude_regions" %in% names(params)) return("VESSEL")
++  as.character(params$exclude_regions)
++}
+diff --git a/R/run_pipeline.R b/R/run_pipeline.R
+index 383557f..a72ea8d 100644
+--- a/R/run_pipeline.R
++++ b/R/run_pipeline.R
+@@ -14,23 +14,40 @@
+ #'   MFC scoring. For the evidence stage,
+ #'   `evidence` provides `output_dir`, `hmdb_pathways`, and `reactome_mapping`.
+ #'   The vector library's ids.tsv provides taxonomy metadata.
++#'   Optional `de` holds `regions` (two region labels to compare) and
++#'   `exclude` (region labels left out) for [detect_de_features()]; the
++#'   defaults reproduce the liver reference workflow. Optional `ion_mode` is
++#'   `"negative"` (default) or `"positive"` and applies to spectral matching
++#'   and MFC scoring.
+ #' @param from First stage to execute; earlier stages must already be cached.
+ #' @param to Last stage to execute. The default is `"build_llm_evidence"`.
+ #'   Call [annotate_clusters()] separately with an evidence view.
+ #' @param cache_dir Directory for checkpoint files.
++#' @param progress Optional function called with one list argument for each
++#'   stage up to `to`: `stage`, `index`, `total`, `event` (`"cached"` when a
++#'   valid checkpoint is reused, `"start"` before a stage runs and `"done"`
++#'   after its checkpoint is saved), `fraction` (share of stages finished) and
++#'   `status`. Errors raised by the callback become warnings and do not stop
++#'   the analysis. The callback is not part of the cache key.
+ #' @return A list containing the latest results, stage history, and cache keys.
+ #'   A stopping status identifies stages skipped for insufficient features or
+ #'   an ineligible cluster count.
+ #' @examples
+ #' \dontrun{run_pipeline(config, to = "retrieve_neighbors", cache_dir = "cache")}
+ #' @export
+-run_pipeline <- function(config, from = NULL, to = "build_llm_evidence", cache_dir) {
++run_pipeline <- function(config, from = NULL, to = "build_llm_evidence", cache_dir, progress = NULL) {
+   stages <- c("read_msi_data", "define_roi", "detect_de_features", "generate_pseudo_ms2",
+               "match_spectral_library", "calculate_mfc", "embed_features", "select_k",
+               "cluster_features", "select_representatives", "retrieve_neighbors",
+               "build_llm_evidence")
+   if (!is.list(config) || is.null(names(config))) stop("config must be a named list")
+   if (length(cache_dir) != 1L || is.na(cache_dir) || !nzchar(cache_dir)) stop("Invalid cache_dir")
++  if (!is.null(progress) && !is.function(progress)) stop("progress must be a function or NULL")
++  ion_mode <- .msi_normalize_ion_mode(if (is.null(config$ion_mode)) "negative" else config$ion_mode)
++  de <- if (is.null(config$de)) list() else config$de
++  de_regions <- if (is.null(de$regions)) c("periportal", "pericentral") else as.character(de$regions)
++  de_exclude <- if ("exclude" %in% names(de)) as.character(unlist(de$exclude)) else "VESSEL"
++  .msi_check_regions(de_regions, de_exclude)
+   if (is.null(from)) from <- stages[1L]
+   if (is.null(to)) to <- utils::tail(stages, 1L)
+   first <- match(from, stages); last <- match(to, stages)
+@@ -48,7 +65,7 @@ run_pipeline <- function(config, from = NULL, to = "build_llm_evidence", cache_d
+   paths <- unique(unlist(input_config, recursive = TRUE, use.names = FALSE))
+   paths <- paths[vapply(paths, function(p) is.character(p) && length(p) == 1L && !is.na(p) && file.exists(p), logical(1))]
+   scoring_hashes <- function() {
+-    locked <- .msi_resource_entries(config$resources)
++    locked <- .msi_resource_entries(config$resources, ion_mode)
+     keys <- c("matching_config", "ms1_library", "vector_ids")
+     if (is.null(config$step6)) keys <- c(keys, "ms2_library")
+     locked_files <- vapply(locked[keys], function(x) if (is.null(x$path)) "" else x$path, character(1))
+@@ -75,6 +92,15 @@ run_pipeline <- function(config, from = NULL, to = "build_llm_evidence", cache_d
+   status_results <- c(embed_features = "embedding", select_k = "selection",
+                       cluster_features = "clusters", select_representatives = "representatives",
+                       retrieve_neighbors = "neighbors", build_llm_evidence = "evidence")
++  notify <- function(i, event, status = NULL) {
++    if (is.null(progress)) return(invisible(NULL))
++    info <- list(stage = stages[i], index = i, total = last, event = event,
++                 fraction = if (identical(event, "start")) (i - 1) / last else i / last,
++                 status = status)
++    tryCatch(progress(info), error = function(e)
++      warning("progress callback failed: ", conditionMessage(e), call. = FALSE))
++    invisible(NULL)
++  }
+   for (i in seq_len(last)) {
+     step <- stages[i]
+     de <- if (i > de_stage) state$object@process_info$detect_de_features$result
+@@ -88,9 +114,11 @@ run_pipeline <- function(config, from = NULL, to = "build_llm_evidence", cache_d
+     if (valid) {
+       state <- checkpoint$state
+       previous_key <- key
++      notify(i, "cached", state$process_info[[step]]$status)
+       next
+     }
+     if (i < first) stop("Missing or stale checkpoint before from: ", step)
++    notify(i, "start")
+     started <- as.character(Sys.time())
+     status <- state$status
+     if (skip_zero_de) status <- "INSUFFICIENT_FEATURES"
+@@ -101,13 +129,18 @@ run_pipeline <- function(config, from = NULL, to = "build_llm_evidence", cache_d
+         if (is.character(labels) && length(labels) == 1L) labels <- data.table::fread(labels, data.table = FALSE, showProgress = FALSE)
+         state$object <- define_roi(state$object, labels); state
+       },
+-      detect_de_features = { state$object <- detect_de_features(state$object); state },
++      detect_de_features = {
++        state$object <- detect_de_features(state$object, regions = de_regions, exclude = de_exclude)
++        state
++      },
+       generate_pseudo_ms2 = { state$object <- generate_pseudo_ms2(state$object); state },
+       match_spectral_library = {
+         if (!is.null(config$step6)) {
+           state$step6 <- if (is.character(config$step6) && length(config$step6) == 1L) readRDS(config$step6) else config$step6
+         } else {
+-          matched <- match_spectral_library(state$object, config$spectral, resources = config$resources)
++          spectral <- config$spectral
++          spectral$ion_mode <- ion_mode
++          matched <- match_spectral_library(state$object, spectral, resources = config$resources)
+           state$object <- matched
+           result <- matched@process_info$match_spectral_library$result
+           if (!identical(result$status, "OK") || is.null(result$step6)) stop("Spectral matching did not produce step6")
+@@ -116,7 +149,8 @@ run_pipeline <- function(config, from = NULL, to = "build_llm_evidence", cache_d
+         state
+       },
+       calculate_mfc = {
+-        state$object <- calculate_mfc(state$object, state$step6, config$mfc_output_dir, resources = config$resources)
++        state$object <- calculate_mfc(state$object, state$step6, config$mfc_output_dir,
++                                      resources = config$resources, ion_mode = ion_mode)
+         mfc <- state$object@process_info$calculate_mfc$result
+         if (!identical(mfc$status, "OK")) stop("MFC did not complete: ", mfc$status)
+         state$candidates <- mfc$candidates
+@@ -170,6 +204,7 @@ run_pipeline <- function(config, from = NULL, to = "build_llm_evidence", cache_d
+     saveRDS(list(key = key, state = state), tmp)
+     if (!file.rename(tmp, path)) { unlink(tmp); stop("Could not atomically save checkpoint") }
+     previous_key <- key
++    notify(i, "done", state$process_info[[step]]$status)
+   }
+   state
+ }
+diff --git a/R/utils_locked_resources.R b/R/utils_locked_resources.R
+index 08e8950..6b3bf89 100644
+--- a/R/utils_locked_resources.R
++++ b/R/utils_locked_resources.R
+@@ -28,8 +28,16 @@
+   list(basename = basename(path), sha256 = sha256)
+ }
+ 
+-.msi_resource_entries <- function(resources) {
+-  if (is.null(resources)) return(.msi_locked_resources())
++.msi_resource_entries <- function(resources, ion_mode = "negative") {
++  ion_mode <- .msi_normalize_ion_mode(ion_mode)
++  if (is.null(resources)) {
++    # The bundled lock pins the negative-mode reference archive.
++    if (!identical(ion_mode, "negative")) {
++      stop("The bundled reference lock covers negative ion mode only. ",
++           "Supply positive-mode resources through `resources`.", call. = FALSE)
++    }
++    return(.msi_locked_resources())
++  }
+   root <- "."
+   if (is.character(resources) && length(resources) == 1L && !is.na(resources)) {
+     if (!file.exists(resources) || dir.exists(resources)) {
+@@ -41,15 +49,15 @@
+   if (!is.list(resources) || is.null(names(resources))) {
+     stop("resources must be a named list or a YAML file", call. = FALSE)
+   }
+-  .msi_check_ion_mode(resources$ion_mode)
+-  .msi_check_ion_mode(resources$polarity)
++  .msi_check_ion_mode(resources$ion_mode, ion_mode)
++  .msi_check_ion_mode(resources$polarity, ion_mode)
+   if (!is.null(resources$resources)) {
+     resources <- resources$resources
+     if (!is.list(resources) || is.null(names(resources))) {
+       stop("The resource YAML must contain named entries", call. = FALSE)
+     }
+-    .msi_check_ion_mode(resources$ion_mode)
+-    .msi_check_ion_mode(resources$polarity)
++    .msi_check_ion_mode(resources$ion_mode, ion_mode)
++    .msi_check_ion_mode(resources$polarity, ion_mode)
+   }
+   resources$ion_mode <- NULL
+   resources$polarity <- NULL
+@@ -59,8 +67,8 @@
+         length(entry$path) != 1L || is.na(entry$path) || !nzchar(entry$path)) {
+       stop("Each resource requires a file or directory path", call. = FALSE)
+     }
+-    .msi_check_ion_mode(entry$ion_mode)
+-    .msi_check_ion_mode(entry$polarity)
++    .msi_check_ion_mode(entry$ion_mode, ion_mode)
++    .msi_check_ion_mode(entry$polarity, ion_mode)
+     if (!grepl("^(/|[A-Za-z]:|~)", entry$path)) entry$path <- file.path(root, entry$path)
+     entry$path <- path.expand(entry$path)
+     entry
+@@ -71,10 +79,38 @@
+   entries
+ }
+ 
+-.msi_check_ion_mode <- function(mode) {
+-  if (!is.null(mode) && !identical(tolower(as.character(mode)), "negative")) {
+-    stop("Only negative ion mode is supported ([M-H]-, [M+Cl]-)", call. = FALSE)
++.msi_normalize_ion_mode <- function(mode) {
++  if (is.null(mode)) return(NULL)
++  if (length(mode) != 1L || is.na(mode)) stop("ion_mode must be 'negative' or 'positive'", call. = FALSE)
++  value <- tolower(trimws(as.character(mode)))
++  if (value %in% c("negative", "neg", "-")) return("negative")
++  if (value %in% c("positive", "pos", "+")) return("positive")
++  stop("ion_mode must be 'negative' or 'positive'", call. = FALSE)
++}
++
++# A declared resource or configuration ion mode must agree with the requested mode.
++.msi_check_ion_mode <- function(mode, expected = "negative") {
++  declared <- .msi_normalize_ion_mode(mode)
++  expected <- .msi_normalize_ion_mode(expected)
++  if (!is.null(declared) && !identical(declared, expected)) {
++    stop("Resource ion mode (", declared, ") does not match the requested ion mode (",
++         expected, ")", call. = FALSE)
+   }
++  invisible(TRUE)
++}
++
++# Adducts used for MS1 matching and MFC scoring in each ion mode.
++.msi_mode_adducts <- function(ion_mode) {
++  switch(.msi_normalize_ion_mode(ion_mode),
++    negative = c("[M-H]-", "[M+Cl]-"),
++    positive = c("[M+H]+", "[M+Na]+", "[M+K]+"))
++}
++
++# The ion mode recorded by the most recent spectral match, if any.
++.msi_recorded_ion_mode <- function(object) {
++  keys <- grep("^match_spectral_library(_[0-9]+)?$", names(object@process_info), value = TRUE)
++  if (!length(keys)) return(NULL)
++  .msi_normalize_ion_mode(object@process_info[[utils::tail(keys, 1L)]]$parameters$ion_mode)
+ }
+ 
+ .msi_verify_resources <- function(entries, keys, locked) {
+diff --git a/README.md b/README.md
+index 5c1f370..7ddc952 100644
+--- a/README.md
++++ b/README.md
+@@ -81,8 +81,20 @@ list or a YAML file. Use `matching_config` and `ms1_library` for both functions,
+ `ms2_library` for spectral matching, and `vector_ids` for MFC scoring. Entries
+ can be paths or lists with `path` and optional `sha256`. YAML paths are relative
+ to the YAML file. The process record includes the resource source and file hashes.
+-These functions currently support only negative ion mode ([M−H]⁻, [M+Cl]⁻).
+-When declaring an ion mode, use `ion_mode: negative`.
++Negative ion mode matches [M−H]⁻ and [M+Cl]⁻; positive ion mode matches
++[M+H]⁺, [M+Na]⁺ and [M+K]⁺. Set `ion_mode` in the `match_spectral_library()`
++configuration, in `calculate_mfc()`, or at the top of the `run_pipeline()`
++configuration. The bundled reference lock covers negative ion mode only, so
++positive ion mode needs a `resources` list or YAML with positive-mode
++libraries. A declared resource `ion_mode` must equal the requested mode.
++
++`detect_de_features()` compares any two region labels: pass `regions`
++(reference first) and `exclude` for labels such as vessels or background.
++In `run_pipeline()` use `config$de`. The defaults reproduce the liver
++workflow. Spectral matching and MFC scoring leave out the excluded regions.
++
++`run_pipeline(progress = function(info) ...)` reports each stage as it is
++reused from cache, started or finished, with the share of stages done.
+ 
+ `run_pipeline()` ends at evidence construction by default. Call
+ `annotate_clusters()` separately with an evidence view.
+diff --git a/man/calculate_mfc.Rd b/man/calculate_mfc.Rd
+index fc31289..d8a472a 100644
+--- a/man/calculate_mfc.Rd
++++ b/man/calculate_mfc.Rd
+@@ -4,7 +4,13 @@
+ \alias{calculate_mfc}
+ \title{Calculate metabolite-feature candidates from spectral match evidence}
+ \usage{
+-calculate_mfc(object, step6 = NULL, output_dir, resources = NULL)
++calculate_mfc(
++  object,
++  step6 = NULL,
++  output_dir,
++  resources = NULL,
++  ion_mode = NULL
++)
+ }
+ \arguments{
+ \item{object}{A mass_dataset with ROI and generate_pseudo_ms2 history.}
+@@ -20,6 +26,9 @@ Relative paths in YAML resolve against the YAML file's directory.
+ With NULL, use the package reference lock and verify its SHA-256 hashes.
+ Set \code{MSIDATASET_REFERENCE_ROOT} to the root of the reference archive.
+ An optional \code{ms1_project_root} defaults to the MS1 library directory.}
++
++\item{ion_mode}{\code{"negative"} or \code{"positive"}. By default, the mode recorded
++by \code{\link[=match_spectral_library]{match_spectral_library()}}, otherwise \code{"negative"}.}
+ }
+ \value{
+ The mass_dataset with candidates, excluded rows, and the full MFC
+@@ -35,6 +44,8 @@ For features with measured centroids, saved step6 queries must agree with
+ those masses. Rebuild spectral matches if the result is unresolved.
+ }
+ \details{
+-Only negative ion mode is currently supported (\verb{[M−H]⁻}, \verb{[M+Cl]⁻}).
+-If supplied, the resource declaration \code{ion_mode} must be \code{"negative"}.
++Negative ion mode scores \verb{[M−H]⁻} and \verb{[M+Cl]⁻}; positive ion mode
++scores \verb{[M+H]⁺}, \verb{[M+Na]⁺} and \verb{[M+K]⁺}. The bundled reference lock covers
++negative ion mode only. A resource declaration \code{ion_mode}, if supplied,
++must equal the requested mode.
+ }
+diff --git a/man/detect_de_features.Rd b/man/detect_de_features.Rd
+index ab6a195..a9136a9 100644
+--- a/man/detect_de_features.Rd
++++ b/man/detect_de_features.Rd
+@@ -9,7 +9,9 @@ detect_de_features(
+   tic = NULL,
+   intensity = NULL,
+   region = NULL,
+-  feature_id = NULL
++  feature_id = NULL,
++  regions = c("periportal", "pericentral"),
++  exclude = "VESSEL"
+ )
+ }
+ \arguments{
+@@ -19,10 +21,16 @@ detect_de_features(
+ 
+ \item{intensity}{Pixel-by-feature numeric matrix of unnormalised intensity.}
+ 
+-\item{region}{Pixel region labels, including \code{periportal}, \code{pericentral},
+-and \code{VESSEL}.}
++\item{region}{Pixel region labels.}
+ 
+ \item{feature_id}{Feature identifiers in the same order as columns.}
++
++\item{regions}{Two distinct region labels to compare. Fold changes are
++\code{regions[2]} over \code{regions[1]}; \code{direction} names the higher region.}
++
++\item{exclude}{Region labels left out when choosing the pseudocount
++epsilon. Later spectral matching and MFC scoring also leave out pixels
++with these labels. It must not contain either compared region.}
+ }
+ \value{
+ A tibble of all features with log2 fold change, p value, FDR,
+@@ -31,9 +39,11 @@ records the frozen parameters and epsilon. For a mass_dataset input,
+ return the object with results and parameters in process_info.
+ }
+ \description{
+-Compare paired periportal and pericentral tile means after mean-TIC
+-normalization. Tiles in one section are spatial blocks, not biological
+-replicates. Accept a mass_dataset or matrices.
++Compare paired tile means of two regions after mean-TIC normalization.
++Tiles in one section are spatial blocks, not biological replicates.
++Accept a mass_dataset or matrices. The defaults reproduce the liver
++reference workflow (periportal versus pericentral, vessels excluded).
++Pixels in other regions take no part in the comparison.
+ }
+ \examples{
+ \dontrun{detect_de_features(xy, tic, intensity, region, feature_id)}
+diff --git a/man/match_spectral_library.Rd b/man/match_spectral_library.Rd
+index 26499eb..fd30394 100644
+--- a/man/match_spectral_library.Rd
++++ b/man/match_spectral_library.Rd
+@@ -10,7 +10,8 @@ match_spectral_library(object, config, resources = NULL)
+ \item{object}{A mass_dataset with ROI labels and generate_pseudo_ms2 history.}
+ 
+ \item{config}{A list containing an existing writable \code{output_dir}. Optionally
+-\code{workers} sets the number of reverse matching workers (default 4).}
++\code{workers} sets the number of reverse matching workers (default 4) and
++\code{ion_mode} is \code{"negative"} (default) or \code{"positive"}.}
+ 
+ \item{resources}{Optional named list or YAML file supplying \code{matching_config}, \code{ms1_library}, and \code{ms2_library}.
+ Each entry is a path or a list with \code{path} and optional \code{sha256}.
+@@ -31,6 +32,10 @@ search and are counted in the result. This function reads a large library.
+ Measured centroids are used for precursor and fragment matching when available.
+ }
+ \details{
+-Only negative ion mode is currently supported (\verb{[M−H]⁻}, \verb{[M+Cl]⁻}).
+-If supplied, the resource declaration \code{ion_mode} must be \code{"negative"}.
++Negative ion mode matches \verb{[M−H]⁻} and \verb{[M+Cl]⁻}; positive ion
++mode matches \verb{[M+H]⁺}, \verb{[M+Na]⁺} and \verb{[M+K]⁺}. The bundled reference lock
++covers negative ion mode only, so positive ion mode requires \code{resources}
++with positive-mode libraries. A resource declaration \code{ion_mode}, if
++supplied, must equal the requested mode. Pixels in regions excluded by
++\code{\link[=detect_de_features]{detect_de_features()}} are left out (\code{VESSEL} for earlier objects).
+ }
+diff --git a/man/run_pipeline.Rd b/man/run_pipeline.Rd
+index 1857097..e722ed0 100644
+--- a/man/run_pipeline.Rd
++++ b/man/run_pipeline.Rd
+@@ -4,7 +4,13 @@
+ \alias{run_pipeline}
+ \title{Run the MSI analysis in cached stages}
+ \usage{
+-run_pipeline(config, from = NULL, to = "build_llm_evidence", cache_dir)
++run_pipeline(
++  config,
++  from = NULL,
++  to = "build_llm_evidence",
++  cache_dir,
++  progress = NULL
++)
+ }
+ \arguments{
+ \item{config}{Named list with \code{input} (arguments to \code{\link[=read_msi_data]{read_msi_data()}}),
+@@ -14,7 +20,12 @@ If \code{step6} is absent, \code{spectral} must contain the \code{\link[=match_s
+ configuration. Optional \code{resources} are passed to spectral matching and
+ MFC scoring. For the evidence stage,
+ \code{evidence} provides \code{output_dir}, \code{hmdb_pathways}, and \code{reactome_mapping}.
+-The vector library's ids.tsv provides taxonomy metadata.}
++The vector library's ids.tsv provides taxonomy metadata.
++Optional \code{de} holds \code{regions} (two region labels to compare) and
++\code{exclude} (region labels left out) for \code{\link[=detect_de_features]{detect_de_features()}}; the
++defaults reproduce the liver reference workflow. Optional \code{ion_mode} is
++\code{"negative"} (default) or \code{"positive"} and applies to spectral matching
++and MFC scoring.}
+ 
+ \item{from}{First stage to execute; earlier stages must already be cached.}
+ 
+@@ -22,6 +33,13 @@ The vector library's ids.tsv provides taxonomy metadata.}
+ Call \code{\link[=annotate_clusters]{annotate_clusters()}} separately with an evidence view.}
+ 
+ \item{cache_dir}{Directory for checkpoint files.}
++
++\item{progress}{Optional function called with one list argument for each
++stage up to \code{to}: \code{stage}, \code{index}, \code{total}, \code{event} (\code{"cached"} when a
++valid checkpoint is reused, \code{"start"} before a stage runs and \code{"done"}
++after its checkpoint is saved), \code{fraction} (share of stages finished) and
++\code{status}. Errors raised by the callback become warnings and do not stop
++the analysis. The callback is not part of the cache key.}
+ }
+ \value{
+ A list containing the latest results, stage history, and cache keys.
+diff --git a/tests/testthat/test-app-options.R b/tests/testthat/test-app-options.R
+new file mode 100644
+index 0000000..114c617
+--- /dev/null
++++ b/tests/testthat/test-app-options.R
+@@ -0,0 +1,105 @@
++make_tiles <- function() {
++  # Two 20 x 20 tiles; within each tile the left half is region one, the right half region two,
++  # and one column is a vessel.
++  pixels <- expand.grid(x = 0:39, y = 0:19)
++  half <- (pixels$x %% 20L) < 10L
++  region <- ifelse(half, "periportal", "pericentral")
++  region[pixels$x %% 20L == 9L] <- "VESSEL"
++  set.seed(7)
++  intensity <- cbind(F003 = 10 + 30 * (region == "pericentral") + stats::runif(nrow(pixels)),
++                     F004 = 10 + stats::runif(nrow(pixels)))
++  list(xy = as.matrix(pixels), tic = rep(100, nrow(pixels)), intensity = intensity,
++       region = region, feature_id = colnames(intensity))
++}
++
++test_that("custom region labels reproduce the liver defaults", {
++  d <- make_tiles()
++  liver <- detect_de_features(d$xy, d$tic, d$intensity, d$region, d$feature_id)
++  renamed <- c(periportal = "cortex", pericentral = "medulla", VESSEL = "background")[d$region]
++  custom <- detect_de_features(d$xy, d$tic, d$intensity, unname(renamed), d$feature_id,
++                               regions = c("cortex", "medulla"), exclude = "background")
++  expect_equal(custom$log2FC, liver$log2FC)
++  expect_equal(custom$fdr, liver$fdr)
++  expect_identical(custom$direction, c(medulla = "medulla", periportal = "cortex",
++    pericentral = "medulla", undetermined = "undetermined")[liver$direction], ignore_attr = TRUE)
++  expect_identical(attr(custom, "process_info")$regions, c("cortex", "medulla"))
++  expect_identical(attr(custom, "process_info")$exclude_regions, "background")
++  # Swapping the regions reverses the fold change.
++  swapped <- detect_de_features(d$xy, d$tic, d$intensity, unname(renamed), d$feature_id,
++                                regions = c("medulla", "cortex"), exclude = "background")
++  expect_equal(swapped$log2FC, -custom$log2FC)
++})
++
++test_that("region arguments are validated", {
++  d <- make_tiles()
++  expect_error(detect_de_features(d$xy, d$tic, d$intensity, d$region, d$feature_id,
++                                  regions = "periportal"), "two different")
++  expect_error(detect_de_features(d$xy, d$tic, d$intensity, d$region, d$feature_id,
++                                  regions = c("a", "a")), "two different")
++  expect_error(detect_de_features(d$xy, d$tic, d$intensity, d$region, d$feature_id,
++                                  exclude = "periportal"), "cannot also be excluded")
++})
++
++test_that("ion modes map to their adducts and must agree with resources", {
++  expect_identical(.msi_normalize_ion_mode("pos"), "positive")
++  expect_identical(.msi_normalize_ion_mode("Negative"), "negative")
++  expect_error(.msi_normalize_ion_mode("neutral"), "negative' or 'positive")
++  expect_identical(.msi_mode_adducts("negative"), c("[M-H]-", "[M+Cl]-"))
++  expect_identical(.msi_mode_adducts("positive"), c("[M+H]+", "[M+Na]+", "[M+K]+"))
++  expect_error(.msi_check_ion_mode("negative", "positive"), "does not match")
++  expect_true(.msi_check_ion_mode(NULL, "positive"))
++  expect_error(.msi_resource_entries(NULL, "positive"), "negative ion mode only")
++  entries <- .msi_resource_entries(list(ion_mode = "positive", ms2_library = "lib.rds"), "positive")
++  expect_identical(basename(entries$ms2_library$path), "lib.rds")
++  expect_error(.msi_resource_entries(list(ion_mode = "negative", ms2_library = "lib.rds"), "positive"),
++               "does not match")
++})
++
++test_that("the pipeline reports progress and honours custom regions", {
++  work <- tempfile(); dir.create(work); on.exit(unlink(work, recursive = TRUE))
++  d <- make_tiles()
++  labels <- c(periportal = "left", pericentral = "right", VESSEL = "gap")[d$region]
++  input <- file.path(work, "pixels.csv")
++  write.table(cbind(d$xy, tic = d$tic, d$intensity), input, sep = ",", row.names = FALSE, col.names = FALSE)
++  config <- list(input = list(path = input, format = "csv", mz = c(200, 150)),
++                 labels = data.frame(x = d$xy[, 1], y = d$xy[, 2], region = unname(labels)),
++                 de = list(regions = c("left", "right"), exclude = "gap"))
++  events <- list()
++  record <- function(info) events[[length(events) + 1L]] <<- info
++  first <- run_pipeline(config, to = "detect_de_features", cache_dir = file.path(work, "cache"),
++                        progress = record)
++  kinds <- vapply(events, `[[`, character(1), "event")
++  expect_identical(kinds, rep(c("start", "done"), 3L))
++  expect_identical(vapply(events, `[[`, character(1), "stage")[kinds == "done"],
++                   c("read_msi_data", "define_roi", "detect_de_features"))
++  expect_equal(vapply(events, `[[`, numeric(1), "fraction"), c(0, 1, 1, 2, 2, 3) / 3)
++  de <- first$object@process_info$detect_de_features
++  expect_identical(de$parameters$regions, c("left", "right"))
++  expect_true(all(de$result$direction %in% c("left", "right", "undetermined")))
++  expect_identical(.msidataset_excluded_regions(first$object), "gap")
++
++  events <- list()
++  again <- run_pipeline(config, to = "detect_de_features", cache_dir = file.path(work, "cache"),
++                        progress = record)
++  expect_identical(vapply(events, `[[`, character(1), "event"), rep("cached", 3L))
++  expect_identical(again$cache_keys, first$cache_keys)
++
++  # A failing callback does not stop the analysis.
++  expect_warning(run_pipeline(config, to = "read_msi_data", cache_dir = file.path(work, "cache"),
++                              progress = function(info) stop("boom")), "progress callback failed")
++  expect_error(run_pipeline(config, to = "read_msi_data", cache_dir = file.path(work, "cache"),
++                            progress = "not a function"), "progress must be a function")
++})
++
++test_that("a region absent from the labels is reported, not guessed", {
++  d <- make_tiles()
++  work <- tempfile(); dir.create(work); on.exit(unlink(work, recursive = TRUE))
++  input <- file.path(work, "pixels.csv")
++  write.table(cbind(d$xy, tic = d$tic, d$intensity), input, sep = ",", row.names = FALSE, col.names = FALSE)
++  msi <- read_msi_data(input, format = "csv", mz = c(200, 150))
++  msi <- define_roi(msi, data.frame(x = d$xy[, 1], y = d$xy[, 2], region = d$region))
++  out <- detect_de_features(msi, regions = c("periportal", "tumour"))
++  rec <- out@process_info$detect_de_features
++  expect_identical(rec$result$status, "UNRESOLVED_REGIONS")
++  expect_identical(rec$result$missing_regions, "tumour")
++})
+diff --git a/tests/testthat/test-imzml-mass-matching.R b/tests/testthat/test-imzml-mass-matching.R
+index 5adae20..26a95f8 100644
+--- a/tests/testthat/test-imzml-mass-matching.R
++++ b/tests/testthat/test-imzml-mass-matching.R
+@@ -74,7 +74,7 @@ test_that("processed imzML matches measured precursors and fragments within ppm
+   })), yaml_resources)
+   match_config <- list(output_dir = work, workers = 1L)
+   expect_error(match_spectral_library(measured, match_config,
+-    resources = c(lock, list(ion_mode = "positive"))), "Only negative ion mode")
++    resources = c(lock, list(ion_mode = "positive"))), "does not match the requested ion mode")
+   bad_hash <- lock
+   bad_hash$ms2_library$sha256 <- strrep("0", 64L)
+   expect_error(match_spectral_library(measured, match_config, resources = bad_hash),
+@@ -93,7 +93,7 @@ test_that("processed imzML matches measured precursors and fragments within ppm
+     expect_identical(unique(result$step6@annotation_results$flash_entropy_spectrum_hits$spectrum_id), spectrum_id)
+     expect_identical(unique(result$step6@annotation_results$reverse_match$spectrum_id), spectrum_id)
+     expect_error(calculate_mfc(matched, output_dir = directory,
+-      resources = c(lock, list(ion_mode = "positive"))), "Only negative ion mode")
++      resources = c(lock, list(ion_mode = "positive"))), "does not match the requested ion mode")
+     scored <- calculate_mfc(matched, output_dir = directory, resources = yaml_resources)
+     expect_identical(scored@process_info$calculate_mfc$parameters$resources$vector_ids,
+                      list(basename = basename(vector_path), sha256 = lock$vector_ids$sha256))

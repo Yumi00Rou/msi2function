@@ -1,0 +1,658 @@
+// All UI state and every action. Pages read state through useAppState() and call store.<action>().
+// Backend calls go through src/api/api.ts only; Go events are written into state with store.set().
+
+import { api, isMock, onEvent, toApiError } from '../api/api';
+import {
+
+  STEP_IDS,
+  type ApiError,
+  type Env,
+  type Project,
+  type ProjectParams,
+  type ResultPayload,
+  type RunRecord,
+  type Settings,
+  type Theme,
+  type StepId,
+  type StepStatus,
+  type Tool,
+  type ToolId,
+  type ToolPhase,
+} from '../api/types';
+import { translator, type Lang, type T } from '../i18n';
+
+export type PageId = 'home' | 'projects' | 'workflow' | 'tools' | 'runs' | 'shiny' | 'about' | 'help';
+export const PAGES: PageId[] = ['home', 'projects', 'workflow', 'tools', 'runs', 'shiny', 'about', 'help'];
+
+export type Dialog =
+  | { kind: 'new' }
+  | { kind: 'folder' }
+  | { kind: 'rename'; id: string }
+  | { kind: 'delete'; id: string }
+  | { kind: 'uninstall'; toolId: ToolId }
+  | { kind: 'prefs' };
+
+export interface Job {
+  jobId: string;
+  projectId: string;
+  stepId: StepId;
+  queue: StepId[];
+  fraction: number;
+  stage: string;
+  event: 'cached' | 'start' | 'done' | 'queued';
+  cached: string[];
+}
+
+export interface ToolJob {
+  kind: 'install' | 'uninstall';
+  phase: ToolPhase | null;
+  fraction: number;
+}
+
+export interface Toast {
+  text: string;
+  error?: boolean;
+  action?: { label: string; run: () => void };
+}
+
+export type ResultEntry = { state: 'loading' } | { state: 'ok'; data: ResultPayload } | { state: 'error'; error: ApiError };
+
+export interface AppState {
+  booted: boolean;
+  bootError: ApiError | null;
+  env: Env | null;
+  settings: Settings;
+  lang: Lang;
+  page: PageId;
+  projects: Project[];
+  currentId: string | null;
+  selStep: Record<string, StepId>;
+  outTab: Record<string, string>; // key `${projectId}:${stepId}`
+  tools: Tool[];
+  toolJobs: Partial<Record<ToolId, ToolJob>>;
+  runs: RunRecord[];
+  job: Job | null;
+  jobLog: string[];
+  runLogs: Record<string, string[]>;
+  imports: Record<string, { copied: number; total: number }>;
+  results: Record<string, ResultEntry>;
+  staleWarn: Record<string, boolean>;
+  shiny: { pick: ToolId; active: ToolId | null; phase: 'starting' | 'running' | null; url: string | null };
+  palette: boolean;
+  dialog: Dialog | null;
+  toast: Toast | null;
+  legend: boolean;
+  projMenu: boolean;
+  toolPick: ToolId;
+  runPick: string | null;
+  runScope: 'this' | 'all';
+  helpTopic: string;
+  projPick: string | null;
+}
+
+export const LOG_LIMIT = 2000;
+const pushLines = (arr: string[], lines: string[]) => {
+  const next = arr.concat(lines);
+  return next.length > LOG_LIMIT ? next.slice(next.length - LOG_LIMIT) : next;
+};
+
+const DEFAULT_SETTINGS: Settings = { lang: 'zh', dataRoot: '', workers: 4, advanced: false, notify: true, restoreLast: true, theme: 'system' };
+
+function pageFromHash(): PageId {
+  const h = window.location.hash.replace(/^#\/?/, '').split(/[?/]/)[0] as PageId;
+  return PAGES.includes(h) ? h : 'home';
+}
+
+export class AppStore {
+  state: AppState = {
+    booted: false,
+    bootError: null,
+    env: null,
+    settings: DEFAULT_SETTINGS,
+    lang: 'zh',
+    page: pageFromHash(),
+    projects: [],
+    currentId: null,
+    selStep: {},
+    outTab: {},
+    tools: [],
+    toolJobs: {},
+    runs: [],
+    job: null,
+    jobLog: [],
+    runLogs: {},
+    imports: {},
+    results: {},
+    staleWarn: {},
+    shiny: { pick: 'sha', active: null, phase: null, url: null },
+    palette: false,
+    dialog: null,
+    toast: null,
+    legend: false,
+    projMenu: false,
+    toolPick: 'msi',
+    runPick: null,
+    runScope: 'this',
+    helpTopic: 'start',
+    projPick: null,
+  };
+
+  private listeners = new Set<() => void>();
+  private toastTimer = 0;
+  private started = false;
+
+  readonly isMock = isMock;
+
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+  getState = () => this.state;
+
+  set(patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) {
+    const p = typeof patch === 'function' ? patch(this.state) : patch;
+    this.state = { ...this.state, ...p };
+    this.listeners.forEach((l) => l());
+  }
+
+  get t(): T {
+    return translator(this.state.lang);
+  }
+
+  // ---------------------------------------------------------------- boot
+  async init() {
+    if (this.started) return;
+    this.started = true;
+    window.addEventListener('hashchange', () => this.set({ page: pageFromHash(), palette: false, projMenu: false }));
+    this.wireEvents();
+    try {
+      const [env, settings, projects, tools, runs] = await Promise.all([
+        api.Env(),
+        api.GetSettings(),
+        api.ListProjects(),
+        api.ListTools(),
+        api.ListRuns(''),
+      ]);
+      const q = new URLSearchParams(window.location.search);
+      const lang = (q.get('lang') as Lang) || settings.lang || 'zh';
+      const currentId = q.get('project') ?? projects[0]?.id ?? null;
+      this.set({ env, settings, lang, projects, tools, runs, currentId, booted: true });
+      this.applyTheme((q.get('theme') as Theme) || settings.theme || 'system');
+      document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+      await this.applyDemo(q);
+    } catch (e) {
+      this.set({ booted: true, bootError: toApiError(e) });
+    }
+  }
+
+  /** URL switches for screenshots and design review: ?step=s3&tab=volcano&demo=running|noref|stale */
+  private async applyDemo(q: URLSearchParams) {
+    const pid = this.state.currentId;
+    if (!pid) return;
+    const step = q.get('step') as StepId | null;
+    if (step && STEP_IDS.includes(step)) this.selectStep(step);
+    const tab = q.get('tab');
+    if (tab && step) this.set((s) => ({ outTab: { ...s.outTab, [`${pid}:${step}`]: tab } }));
+    const demo = q.get('demo');
+    if (demo === 'running') {
+      const target = step ?? 's4';
+      this.selectStep(target);
+      await this.runSteps([target]);
+    } else if (demo === 'noref') {
+      this.set((s) => ({ tools: s.tools.map((t) => (t.id === 'ref' ? { ...t, installed: false, resources: undefined } : t)) }));
+    } else if (demo === 'unresolved') {
+      // Mock rule: a region under 400 pixels cannot fill the paired blocks -> UNRESOLVED_REGIONS (exit 3).
+      const p = this.current;
+      const small = p?.labels?.regions.find((r) => r.pixels < 400);
+      if (p && small) {
+        await this.saveRegions({ ...p.params.s2, comparison: small.name });
+        this.selectStep('s3');
+        await this.runSteps(['s3']);
+      }
+    } else if (demo === 'stale') {
+      const p = this.current;
+      if (p) await this.saveRegions({ ...p.params.s2, reference: p.params.s2.comparison, comparison: p.params.s2.reference });
+    }
+  }
+
+  private wireEvents() {
+    onEvent('run:progress', (e) =>
+      this.set((s) => {
+        if (!s.job || s.job.jobId !== e.jobId) return {};
+        const sameStep = s.job.stepId === e.stepId;
+        return {
+          job: {
+            ...s.job,
+            stepId: e.stepId,
+            fraction: e.fraction,
+            stage: e.stage,
+            event: e.event,
+            cached: e.event === 'cached' ? [...(sameStep ? s.job.cached : []), e.stage] : sameStep ? s.job.cached : [],
+          },
+        };
+      }),
+    );
+    onEvent('run:log', (e) => this.set((s) => (s.job && s.job.jobId === e.jobId ? { jobLog: pushLines(s.jobLog, [e.line]) } : {})));
+    onEvent('run:done', async (e) => {
+      const job = this.state.job;
+      if (!job || job.jobId !== e.jobId) return;
+      const queue = job.queue.filter((x) => x !== e.stepId);
+      const continues = e.status === 'done' && queue.length > 0;
+      this.set({
+        job: continues ? { ...job, queue, stepId: queue[0], fraction: 0, stage: '', event: 'queued', cached: [] } : null,
+      });
+      const t = this.t;
+      const name = t(e.stepId);
+      const key = e.status === 'done' ? 'toFinished' : e.status === 'insufficient' ? 'toInsufficient' : e.status === 'failed' ? 'toFailed' : 'toStopped';
+      this.toast(t(key, { n: name }), {
+        error: e.status === 'failed',
+        action: e.status === 'stopped' ? undefined : { label: t('openResults'), run: () => this.openStep(job.projectId, e.stepId) },
+      });
+      if (e.status === 'done' && !continues) this.set((s) => ({ staleWarn: { ...s.staleWarn, [job.projectId]: false } }));
+      await Promise.all([this.refreshProject(job.projectId), this.refreshRuns()]);
+    });
+    onEvent('import:progress', (e) => this.set((s) => ({ imports: { ...s.imports, [e.projectId]: { copied: e.copied, total: e.total } } })));
+    onEvent('tool:progress', (e) =>
+      this.set((s) => ({ toolJobs: { ...s.toolJobs, [e.toolId]: { kind: s.toolJobs[e.toolId]?.kind ?? 'install', phase: e.phase, fraction: e.fraction } } })),
+    );
+    onEvent('tool:done', async (e) => {
+      const kind = this.state.toolJobs[e.toolId]?.kind ?? 'install';
+      this.set((s) => {
+        const next = { ...s.toolJobs };
+        delete next[e.toolId];
+        return { toolJobs: next };
+      });
+      const t = this.t;
+      const name = t(`tool_${e.toolId}` as const);
+      if (e.ok) this.toast(t(kind === 'uninstall' ? 'toRemoved' : 'toInstalled', { n: name }));
+      else this.toast(t('toToolFail', { n: name, e: e.error ?? '' }), { error: e.error !== 'Cancelled' });
+      await this.refreshTools();
+    });
+  }
+
+  // ---------------------------------------------------------------- helpers
+  get current(): Project | null {
+    return this.state.projects.find((p) => p.id === this.state.currentId) ?? null;
+  }
+  tool(id: ToolId): Tool | undefined {
+    return this.state.tools.find((t) => t.id === id);
+  }
+  selectedStep(pid: string | null = this.state.currentId): StepId {
+    return (pid && this.state.selStep[pid]) || 's1';
+  }
+
+  /** Status shown in the UI: backend status + running job + run plan. */
+  stepStatus(p: Project, id: StepId): StepStatus {
+    const job = this.state.job;
+    if (job && job.projectId === p.id) {
+      if (job.stepId === id) return 'running';
+      if (job.queue.includes(id)) return 'blocked';
+    }
+    if (!p.plan.includes(id)) return 'off';
+    return p.steps[id]?.status ?? 'blocked';
+  }
+
+  /** Why a step cannot run right now (null = can run). */
+  blocker(p: Project, id: StepId, opts: { allowBlocked?: boolean } = {}): string | null {
+    const t = this.t;
+    if (this.state.job) return 'busy';
+    if (!this.tool('msi')?.installed) return t('ntTool');
+    if (!this.tool('ref')?.installed) return t('needRef'); // reference pack is required before any step (CONTRACT §9.6)
+    if (!p.data) return t('ntNeedData');
+    if (id !== 's1') {
+      if (!p.labels) return t('ntNeedLabels');
+      const { reference, comparison } = p.params.s2;
+      if (!reference || !comparison || reference === comparison) return t('sameRegion');
+    }
+    if (id === 's4' && p.params.s4.ionMode === 'positive' && !this.tool('ref')?.resources?.positive) return t('posMissing');
+    const st = this.stepStatus(p, id);
+    // A blocked step can still be started: unfinished upstream steps are queued first (Go RunSteps does the same).
+    if (st === 'blocked' && opts.allowBlocked === false) return t('ntWait', { n: `0${STEP_IDS.indexOf(id)}` });
+    return null;
+  }
+
+  runAllList(p: Project): StepId[] {
+    return p.plan.filter((id) => p.steps[id]?.status !== 'done');
+  }
+
+  toast(text: string, opts: { error?: boolean; action?: Toast['action'] } = {}) {
+    clearTimeout(this.toastTimer);
+    this.set({ toast: { text, ...opts } });
+    this.toastTimer = window.setTimeout(() => this.set({ toast: null }), opts.error ? 7000 : 4200);
+  }
+  private fail(e: unknown) {
+    const err = toApiError(e);
+    this.toast(err.message, { error: true });
+    if (err.detail) console.warn('[MSI2Function]', err.detail);
+  }
+
+  // ---------------------------------------------------------------- navigation
+  go(page: PageId) {
+    if (window.location.hash !== `#/${page}`) window.location.hash = `#/${page}`;
+    this.set({ page, palette: false, projMenu: false });
+  }
+  selectStep(id: StepId) {
+    const pid = this.state.currentId;
+    if (!pid) return;
+    this.set((s) => ({ selStep: { ...s.selStep, [pid]: id } }));
+    const lr = this.current?.steps[id]?.lastRun;
+    if (lr) void this.loadRunLog(lr);
+  }
+  openStep(projectId: string, id: StepId) {
+    this.set((s) => ({ currentId: projectId, selStep: { ...s.selStep, [projectId]: id } }));
+    this.go('workflow');
+    const lr = this.current?.steps[id]?.lastRun;
+    if (lr) void this.loadRunLog(lr);
+  }
+  setOutTab(pid: string, step: StepId, tab: string) {
+    this.set((s) => ({ outTab: { ...s.outTab, [`${pid}:${step}`]: tab } }));
+  }
+  openProject(id: string, page?: PageId) {
+    const p = this.state.projects.find((x) => x.id === id);
+    if (!p) return;
+    this.set({ currentId: id, projMenu: false, palette: false });
+    if (page) this.go(page);
+    this.toast(this.t('toOpened', { n: p.name }));
+  }
+  // ---------------------------------------------------------------- appearance
+  private themeMq: MediaQueryList | null = null;
+  /** Sets <html data-theme="light|dark">; "system" follows prefers-color-scheme live. */
+  applyTheme(theme: Theme) {
+    const mq = (this.themeMq ??= window.matchMedia('(prefers-color-scheme: dark)'));
+    const resolve = () => {
+      const dark = theme === 'dark' || (theme === 'system' && mq.matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      // Native title bar / scrollbars on Windows (no-op elsewhere and in a browser).
+      const rt = (window as unknown as { runtime?: Record<string, () => void> }).runtime;
+      if (this.state.env?.platform === 'windows' && rt) {
+        (theme === 'system' ? rt.WindowSetSystemDefaultTheme : dark ? rt.WindowSetDarkTheme : rt.WindowSetLightTheme)?.();
+      }
+    };
+    mq.onchange = theme === 'system' ? resolve : null;
+    resolve();
+  }
+  async setTheme(theme: Theme) {
+    this.applyTheme(theme);
+    await this.saveSettings({ ...this.state.settings, theme });
+  }
+  async setLang(lang: Lang) {
+    this.set({ lang });
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    await this.saveSettings({ ...this.state.settings, lang });
+  }
+  async saveSettings(s: Settings) {
+    this.set({ settings: s });
+    try {
+      this.set({ settings: await api.SaveSettings(s) });
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  // ---------------------------------------------------------------- refresh
+  async refreshProject(id: string) {
+    try {
+      const p = await api.GetProject(id);
+      this.set((s) => ({ projects: s.projects.map((x) => (x.id === id ? p : x)) }));
+      const lr = p.steps[this.selectedStep(id)]?.lastRun;
+      if (lr) void this.loadRunLog(lr, true);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+  private replaceProject(p: Project) {
+    this.set((s) => ({ projects: s.projects.some((x) => x.id === p.id) ? s.projects.map((x) => (x.id === p.id ? p : x)) : [...s.projects, p] }));
+  }
+  async refreshRuns() {
+    try {
+      this.set({ runs: await api.ListRuns('') });
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+  async refreshTools() {
+    try {
+      this.set({ tools: await api.ListTools() });
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  // ---------------------------------------------------------------- projects
+  async createProject(name: string, desc: string) {
+    try {
+      const p = await api.CreateProject(name, desc);
+      this.set((s) => ({ projects: [...s.projects, p], currentId: p.id, dialog: null, projPick: p.id, selStep: { ...s.selStep, [p.id]: 's1' } }));
+      this.go('workflow');
+      this.toast(this.t('toCreated', { n: p.name }));
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+  async renameProject(id: string, name: string) {
+    try {
+      this.replaceProject(await api.RenameProject(id, name));
+      this.set({ dialog: null });
+      this.toast(this.t('toRenamed'));
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+  async deleteProject(id: string) {
+    try {
+      await api.DeleteProject(id);
+      this.set((s) => {
+        const projects = s.projects.filter((p) => p.id !== id);
+        return {
+          projects,
+          runs: s.runs.filter((r) => r.projectId !== id),
+          currentId: s.currentId === id ? (projects[0]?.id ?? null) : s.currentId,
+          projPick: null,
+          dialog: null,
+        };
+      });
+      this.toast(this.t('toDeleted'));
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+  async addData() {
+    const p = this.current;
+    if (!p) return;
+    try {
+      this.set((s) => ({ imports: { ...s.imports, [p.id]: { copied: 0, total: 1 } } }));
+      const next = await api.AddData(p.id);
+      this.replaceProject(next);
+      this.toast(this.t('toAdded'));
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.set((s) => {
+        const imports = { ...s.imports };
+        delete imports[p.id];
+        return { imports };
+      });
+    }
+  }
+  async importLabels() {
+    const p = this.current;
+    if (!p) return;
+    try {
+      const next = await api.ImportLabels(p.id);
+      this.replaceProject(next);
+      if (next.labels) this.toast(this.t('toLabels', { f: next.labels.file.replace(/^data\//, ''), n: next.labels.regions.length }));
+      if (STEP_IDS.some((id) => next.steps[id]?.status === 'stale')) this.set((s) => ({ staleWarn: { ...s.staleWarn, [p.id]: true } }));
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  // ---------------------------------------------------------------- params
+  private async saveParams(step: keyof ProjectParams | 'plan', params: unknown, staleAll: boolean, msg?: string) {
+    const p = this.current;
+    if (!p) return;
+    try {
+      const next = await api.SaveParams(p.id, step, params);
+      this.replaceProject(next);
+      if (staleAll) this.set((s) => ({ staleWarn: { ...s.staleWarn, [p.id]: true } }));
+      if (msg) this.toast(msg);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+  async saveRegions(s2: ProjectParams['s2']) {
+    const p = this.current;
+    if (!p) return;
+    const names = p.labels?.regions.map((r) => r.name) ?? [];
+    const next = { ...s2, exclude: names.filter((n) => n !== s2.reference && n !== s2.comparison) };
+    const changed = JSON.stringify(next) !== JSON.stringify(p.params.s2);
+    await this.saveParams('s2', next, changed && this.hasResults(p), changed ? this.t('regionsChanged') : undefined);
+  }
+  async saveS4(s4: ProjectParams['s4']) {
+    const p = this.current;
+    if (!p) return;
+    const ionChanged = s4.ionMode !== p.params.s4.ionMode;
+    await this.saveParams('s4', s4, ionChanged && this.hasResults(p), ionChanged ? this.t('ionChanged') : undefined);
+  }
+  async togglePlan(id: StepId) {
+    const p = this.current;
+    if (!p) return;
+    const plan = p.plan.includes(id) ? p.plan.filter((x) => x !== id) : STEP_IDS.filter((x) => p.plan.includes(x) || x === id);
+    await this.saveParams('plan', { plan }, false);
+  }
+  async resetParams(step: StepId) {
+    const p = this.current;
+    if (!p) return;
+    if (step === 's4') await this.saveS4({ ionMode: 'negative', workers: this.state.settings.workers || 4 });
+    else if (step === 's2' && p.labels) {
+      const r = p.labels.regions;
+      await this.saveRegions({ reference: r[0]?.name ?? '', comparison: r[1]?.name ?? '', exclude: [] });
+    }
+    this.toast(this.t('toReset'));
+  }
+  private hasResults(p: Project) {
+    return STEP_IDS.some((id) => ['done', 'insufficient', 'stale', 'failed', 'stopped'].includes(p.steps[id]?.status ?? ''));
+  }
+
+  // ---------------------------------------------------------------- runs
+  async runSteps(ids: StepId[]) {
+    const p = this.current;
+    if (!p || !ids.length || this.state.job) return;
+    const first = STEP_IDS.find((x) => ids.includes(x))!;
+    // Queue unfinished upstream steps before the first requested one, as Go's RunSteps does.
+    const upstream = STEP_IDS.slice(0, STEP_IDS.indexOf(first)).filter((x) => p.steps[x]?.status !== 'done' && p.steps[x]?.status !== 'insufficient');
+    const ordered = STEP_IDS.filter((x) => ids.includes(x) || upstream.includes(x));
+    const why = this.blocker(p, ordered[0]);
+    if (why) {
+      if (why !== 'busy') this.toast(why, { error: true });
+      return;
+    }
+    try {
+      this.set({ jobLog: [] });
+      const jobId = await api.RunSteps(p.id, ordered);
+      this.set((s) => ({
+        job: s.job?.jobId === jobId ? s.job : { jobId, projectId: p.id, stepId: ordered[0], queue: ordered, fraction: 0, stage: '', event: 'queued', cached: [] },
+      }));
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+  runAll(fromStart = false) {
+    const p = this.current;
+    if (!p) return;
+    const list = fromStart ? p.plan.slice() : this.runAllList(p);
+    return this.runSteps(list);
+  }
+  async stopRun() {
+    const job = this.state.job;
+    if (!job) return;
+    try {
+      await api.StopRun(job.jobId);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+  async loadRunLog(runId: string, force = false) {
+    if (!force && this.state.runLogs[runId]) return;
+    try {
+      const lines = await api.GetRunLog(runId);
+      this.set((s) => ({ runLogs: { ...s.runLogs, [runId]: lines.slice(-LOG_LIMIT) } }));
+    } catch {
+      /* the log panel shows "not run yet" */
+    }
+  }
+  async loadResult(runId: string, name: string) {
+    const key = `${runId}|${name}`;
+    if (this.state.results[key]) return;
+    this.set((s) => ({ results: { ...s.results, [key]: { state: 'loading' } } }));
+    try {
+      const data = await api.GetResult(runId, name);
+      this.set((s) => ({ results: { ...s.results, [key]: { state: 'ok', data } } }));
+    } catch (e) {
+      this.set((s) => ({ results: { ...s.results, [key]: { state: 'error', error: toApiError(e) } } }));
+    }
+  }
+
+  // ---------------------------------------------------------------- tools
+  async installTool(id: ToolId) {
+    if (this.state.toolJobs[id]) return;
+    this.set((s) => ({ toolJobs: { ...s.toolJobs, [id]: { kind: 'install', phase: 'download', fraction: 0 } } }));
+    try {
+      await api.InstallTool(id);
+    } catch (e) {
+      this.clearToolJob(id);
+      this.fail(e);
+    }
+  }
+  async uninstallTool(id: ToolId) {
+    this.set((s) => ({ dialog: null, toolJobs: { ...s.toolJobs, [id]: { kind: 'uninstall', phase: null, fraction: 0 } } }));
+    try {
+      await api.UninstallTool(id);
+    } catch (e) {
+      this.clearToolJob(id);
+      this.fail(e);
+    }
+  }
+  async cancelToolJob(id: ToolId) {
+    try {
+      await api.CancelToolJob(id);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+  private clearToolJob(id: ToolId) {
+    this.set((s) => {
+      const next = { ...s.toolJobs };
+      delete next[id];
+      return { toolJobs: next };
+    });
+  }
+
+  // ---------------------------------------------------------------- shiny
+  async launchShiny(id: ToolId) {
+    if (!this.tool(id)?.installed) return;
+    this.set({ shiny: { pick: id, active: id, phase: 'starting', url: null } });
+    try {
+      const url = await api.LaunchShiny(id);
+      this.set((s) => (s.shiny.active === id ? { shiny: { ...s.shiny, phase: 'running', url } } : {}));
+    } catch (e) {
+      this.set((s) => ({ shiny: { ...s.shiny, active: null, phase: null, url: null } }));
+      this.fail(e);
+    }
+  }
+  async stopShiny() {
+    this.set((s) => ({ shiny: { ...s.shiny, active: null, phase: null, url: null } }));
+    try {
+      await api.StopShiny();
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  copy(text: string) {
+    navigator.clipboard?.writeText(text).catch(() => undefined);
+    this.toast(this.t('toCopied'));
+  }
+}
+
+export const store = new AppStore();

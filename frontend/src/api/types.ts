@@ -1,0 +1,264 @@
+// Typed models shared by the store, the Wails bridge and the mock backend.
+// Source of truth: docs/CONTRACT.md (v0 · 2026-12-03). Change the contract first.
+
+export const STEP_IDS = ['s1', 's2', 's3', 's4', 's5', 's6'] as const;
+export type StepId = (typeof STEP_IDS)[number];
+
+/** CONTRACT §2 */
+export type StepStatus =
+  | 'ready'
+  | 'running'
+  | 'done'
+  | 'insufficient'
+  | 'stale'
+  | 'blocked'
+  | 'failed'
+  | 'stopped'
+  | 'off';
+
+/** CONTRACT §1: run_pipeline stages per step (12 in total). */
+export const STEP_STAGES: Record<StepId, string[]> = {
+  s1: ['read_msi_data'],
+  s2: ['define_roi'],
+  s3: ['detect_de_features'],
+  s4: ['generate_pseudo_ms2', 'match_spectral_library'],
+  s5: ['calculate_mfc'],
+  s6: [
+    'embed_features',
+    'select_k',
+    'cluster_features',
+    'select_representatives',
+    'retrieve_neighbors',
+    'build_llm_evidence',
+  ],
+};
+
+/** CONTRACT §1: value of run_pipeline(to = ...) per step. */
+export const STEP_TO: Record<StepId, string> = {
+  s1: 'read_msi_data',
+  s2: 'define_roi',
+  s3: 'detect_de_features',
+  s4: 'match_spectral_library',
+  s5: 'calculate_mfc',
+  s6: 'build_llm_evidence',
+};
+
+/** Steps that need the reference resources tool (`ref`). */
+export const REF_STEPS: StepId[] = ['s4', 's5', 's6'];
+
+export type IonMode = 'negative' | 'positive';
+
+export interface Region {
+  name: string;
+  pixels: number;
+}
+
+export interface ProjectData {
+  format: 'imzml' | 'csv';
+  files: string[];
+  bytes: number;
+}
+
+export interface ProjectLabels {
+  file: string;
+  regions: Region[];
+}
+
+export interface S2Params {
+  reference: string;
+  comparison: string;
+  exclude: string[];
+}
+export interface S4Params {
+  ionMode: IonMode;
+  workers: number;
+}
+/** CONTRACT §5 v0.1: step 06 has no parameters (select_k() fixes k at 2..8). */
+export const S6_K_RANGE = [2, 8] as const;
+export interface ProjectParams {
+  s2: S2Params;
+  s4: S4Params;
+}
+export type ParamStep = keyof ProjectParams;
+
+export interface StepState {
+  status: StepStatus;
+  lastRun?: string;
+  exit?: number;
+  /** res$status for exit code 3, e.g. INSUFFICIENT_FEATURES (not in CONTRACT §4 yet; optional). */
+  note?: string;
+}
+
+/** CONTRACT §4 project.json */
+export interface Project {
+  id: string;
+  name: string;
+  desc: string;
+  created: string;
+  data: ProjectData | null;
+  labels: ProjectLabels | null;
+  params: ProjectParams;
+  steps: Partial<Record<StepId, StepState>>;
+  plan: StepId[];
+}
+
+/** CONTRACT §7 manifest.json */
+export type ManifestKind = 'table' | 'plot' | 'json' | 'file';
+export interface ManifestFile {
+  name: string;
+  kind: ManifestKind;
+  rows?: number;
+  title?: string;
+}
+export interface Manifest {
+  step: StepId;
+  /** null = normal; a stage status such as UNRESOLVED_REGIONS / INSUFFICIENT_FEATURES (exit 3); or "ERROR". */
+  status: string | null;
+  files: ManifestFile[];
+  to?: string;
+  skipped?: { name: string; reason: string }[];
+  counts?: { de_features?: number; [k: string]: number | undefined };
+  details?: { missing_regions?: string[]; [k: string]: unknown };
+  versions?: Record<string, string>;
+  error?: string;
+}
+
+export type Cell = string | number | boolean | null;
+
+/** Return value of GetResult(runId, name). Tables are truncated to the first N rows by Go. */
+export type ResultPayload =
+  | { kind: 'table'; name: string; columns: string[]; rows: Cell[][]; total: number }
+  | { kind: 'json'; name: string; data: unknown }
+  | { kind: 'image'; name: string; path: string };
+
+export type ToolId = 'msi' | 'ref' | 'sha' | 'shb' | 'shc';
+export type ToolKind = 'analysis' | 'reference' | 'shiny';
+
+export interface Tool {
+  id: ToolId;
+  kind: ToolKind;
+  installed: boolean;
+  version?: string;
+  bytes?: number;
+  updateAvailable?: boolean;
+  /** Only for `ref`: which ion-mode resources the installed pack contains. */
+  resources?: { negative: boolean; positive: boolean };
+}
+
+export type RunStatus = 'done' | 'failed' | 'stopped' | 'insufficient' | 'running';
+
+export interface RunRecord {
+  id: string; // YYYYMMDD-HHMMSS-<stepId>
+  projectId: string;
+  stepId: StepId;
+  status: RunStatus;
+  started: string; // ISO time
+  durationSec: number | null;
+  exit: number | null;
+  /** Snapshot of the params used for this run (from config.json). */
+  params?: Partial<ProjectParams>;
+  versions?: { tool: string; reference: string | null };
+}
+
+export interface Settings {
+  lang: 'en' | 'zh';
+  dataRoot: string;
+  workers: number;
+  advanced: boolean;
+  notify: boolean;
+  restoreLast: boolean;
+  /** Appearance: follow the OS, or force light / dark. Missing = 'system'. */
+  theme?: Theme;
+}
+
+export type Theme = 'system' | 'light' | 'dark';
+
+export interface Env {
+  platform: 'darwin' | 'windows' | 'linux';
+  version: string;
+  dataRoot: string;
+  memoryBytes: number;
+}
+
+/** CONTRACT §8: all errors are {message, detail}. */
+export interface ApiError {
+  message: string;
+  detail: string;
+}
+
+// ---- events (CONTRACT §8) ----
+export interface ImportProgress {
+  projectId: string;
+  copied: number;
+  total: number;
+}
+export type ProgressEvent = 'cached' | 'start' | 'done';
+export interface RunProgress {
+  jobId: string;
+  stepId: StepId;
+  fraction: number;
+  stage: string;
+  event: ProgressEvent;
+}
+export interface RunLog {
+  jobId: string;
+  line: string;
+}
+export interface RunDone {
+  jobId: string;
+  stepId: StepId;
+  status: 'done' | 'failed' | 'stopped' | 'insufficient';
+  exit: number;
+}
+export type ToolPhase = 'download' | 'extract' | 'verify' | 'trial';
+export interface ToolProgress {
+  toolId: ToolId;
+  phase: ToolPhase;
+  fraction: number;
+}
+export interface ToolDone {
+  toolId: ToolId;
+  ok: boolean;
+  error: string | null;
+}
+
+export interface EventMap {
+  'import:progress': ImportProgress;
+  'run:progress': RunProgress;
+  'run:log': RunLog;
+  'run:done': RunDone;
+  'tool:progress': ToolProgress;
+  'tool:done': ToolDone;
+}
+export type EventName = keyof EventMap;
+
+/**
+ * CONTRACT §8 binding methods. Argument lists beyond the method names are this
+ * frontend's proposal (see README "待定"); Go should match or the contract should be amended.
+ */
+export interface Backend {
+  ListProjects(): Promise<Project[]>;
+  GetProject(id: string): Promise<Project>;
+  CreateProject(name: string, desc: string): Promise<Project>;
+  RenameProject(id: string, name: string): Promise<Project>;
+  DeleteProject(id: string): Promise<void>;
+  /** Opens a native file picker in Go; copy progress arrives as import:progress. Resolves to the updated project when copied === total. */
+  AddData(projectId: string): Promise<Project>;
+  ImportLabels(projectId: string): Promise<Project>;
+  /** stepId 'plan' stores the run plan ({plan: StepId[]}). Returns the project with downstream steps marked stale. */
+  SaveParams(projectId: string, stepId: ParamStep | 'plan', params: unknown): Promise<Project>;
+  RunSteps(projectId: string, stepIds: StepId[]): Promise<string>;
+  StopRun(jobId: string): Promise<void>;
+  ListTools(): Promise<Tool[]>;
+  InstallTool(id: ToolId): Promise<void>;
+  UninstallTool(id: ToolId): Promise<void>;
+  CancelToolJob(id: ToolId): Promise<void>;
+  LaunchShiny(id: ToolId): Promise<string>;
+  StopShiny(): Promise<void>;
+  ListRuns(projectId: string): Promise<RunRecord[]>;
+  GetRunLog(runId: string): Promise<string[]>;
+  GetResult(runId: string, name: string): Promise<ResultPayload>;
+  GetSettings(): Promise<Settings>;
+  SaveSettings(s: Settings): Promise<Settings>;
+  Env(): Promise<Env>;
+}

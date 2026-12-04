@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Wails v2 template: {{...}} is filled from wails.json at build time. -->
+<plist version="1.0">
+    <dict>
+        <key>CFBundlePackageType</key>
+        <string>APPL</string>
+        <key>CFBundleName</key>
+        <string>{{.Info.ProductName}}</string>
+        <key>CFBundleDisplayName</key>
+        <string>{{.Info.ProductName}}</string>
+        <key>CFBundleExecutable</key>
+        <string>{{.OutputFilename}}</string>
+        <key>CFBundleIdentifier</key>
+        <string>edu.ntu.shenlab.msi2function</string>
+        <key>CFBundleVersion</key>
+        <string>{{.Info.ProductVersion}}</string>
+        <key>CFBundleShortVersionString</key>
+        <string>{{.Info.ProductVersion}}</string>
+        <key>CFBundleGetInfoString</key>
+        <string>{{.Info.Comments}}</string>
+        <key>CFBundleIconFile</key>
+        <string>iconfile</string>
+        <key>CFBundleDevelopmentRegion</key>
+        <string>en</string>
+        <key>CFBundleLocalizations</key>
+        <array>
+            <string>en</string>
+            <string>zh-Hans</string>
+        </array>
+        <key>LSMinimumSystemVersion</key>
+        <string>13.0</string>
+        <key>LSApplicationCategoryType</key>
+        <string>public.app-category.education</string>
+        <key>NSHighResolutionCapable</key>
+        <string>true</string>
+        <key>NSHumanReadableCopyright</key>
+        <string>{{.Info.Copyright}}</string>
+
+        <!-- File-access prompts (guide §9). Bilingual because the app switches language at runtime. -->
+        <key>NSDocumentsFolderUsageDescription</key>
+        <string>MSI2Function 需要读取你选择的质谱成像数据和区域标注文件。MSI2Function reads the imaging data and region labels you choose.</string>
+        <key>NSDesktopFolderUsageDescription</key>
+        <string>MSI2Function 需要读取你从桌面选择的数据文件。MSI2Function reads the data files you choose from the Desktop.</string>
+        <key>NSDownloadsFolderUsageDescription</key>
+        <string>MSI2Function 需要读取你下载的数据、环境包或参考资源包。MSI2Function reads downloaded data, environment or reference packs.</string>
+        <key>NSRemovableVolumesUsageDescription</key>
+        <string>MSI2Function 需要读写外接硬盘上的数据或数据目录。MSI2Function reads and writes data on external drives.</string>
+
+        <!-- Local Shiny apps on http://127.0.0.1:<port> inside an iframe (guide §10). -->
+        <key>NSAppTransportSecurity</key>
+        <dict>
+            <key>NSAllowsLocalNetworking</key>
+            <true/>
+        </dict>
+    </dict>
+</plist>

@@ -1,0 +1,425 @@
+// In-browser stand-in for the Go App. Implements the same Backend interface and pushes the
+// same events (CONTRACT §8) with realistic timing, so the store cannot tell the difference.
+
+import {
+  REF_STEPS,
+  STEP_IDS,
+  STEP_STAGES,
+  type ApiError,
+  type Backend,
+  type EventMap,
+  type EventName,
+  type ParamStep,
+  type Project,
+  type RunRecord,
+  type StepId,
+  type StepStatus,
+  type ToolId,
+  type ToolPhase,
+} from './types';
+import {
+  MOCK_REF_VERSION,
+  MOCK_TOOL_VERSION,
+  mockEnv,
+  mockProjects,
+  mockResult,
+  mockRuns,
+  mockSettings,
+  mockStageLog,
+  mockTools,
+  unresolvedRegions,
+} from '../mock/data';
+
+type Handler<K extends EventName> = (p: EventMap[K]) => void;
+
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+const err = (message: string, detail: string): ApiError => ({ message, detail });
+const pad = (n: number) => String(n).padStart(2, '0');
+const stamp = (d = new Date()) =>
+  `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+const clock = () => {
+  const d = new Date();
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+
+const FINISHED: StepStatus[] = ['done', 'insufficient', 'failed', 'stopped'];
+
+/** Recompute ready / blocked for steps that have no result of their own. */
+function settle(p: Project) {
+  STEP_IDS.forEach((id, i) => {
+    const cur = p.steps[id]?.status;
+    if (cur && cur !== 'ready' && cur !== 'blocked') return;
+    let ok: boolean;
+    if (i === 0) ok = true;
+    else {
+      const prev = p.steps[STEP_IDS[i - 1]]?.status;
+      ok = prev === 'done' || prev === 'stale';
+    }
+    p.steps[id] = { ...(p.steps[id] ?? {}), status: ok ? 'ready' : 'blocked' };
+  });
+}
+
+function markStale(p: Project, from: StepId) {
+  const start = STEP_IDS.indexOf(from);
+  STEP_IDS.forEach((id, i) => {
+    const st = p.steps[id];
+    if (i >= start && st && FINISHED.includes(st.status)) p.steps[id] = { ...st, status: 'stale' };
+  });
+}
+
+export function createMockBackend(opts: { speed?: number } = {}): Backend & {
+  on<K extends EventName>(name: K, cb: Handler<K>): () => void;
+} {
+  const speed = opts.speed && opts.speed > 0 ? opts.speed : 1;
+  const ms = (x: number) => Math.round(x / speed);
+
+  let projects = mockProjects();
+  projects.forEach(settle);
+  let tools = mockTools();
+  let runs = mockRuns();
+  let settings = mockSettings();
+  const env = mockEnv();
+  const runLogs = new Map<string, string[]>();
+  const listeners = new Map<string, Set<(p: unknown) => void>>();
+  const toolTimers = new Map<ToolId, number>();
+  let job: { id: string; projectId: string; timers: number[]; current: { stepId: StepId; runId: string } | null } | null = null;
+  let jobSeq = 0;
+
+  const emit = <K extends EventName>(name: K, payload: EventMap[K]) => {
+    listeners.get(name)?.forEach((cb) => cb(payload));
+  };
+  const later = <T,>(value: T, delay = 60) => new Promise<T>((res) => setTimeout(() => res(clone(value)), ms(delay)));
+  const fail = (e: ApiError) => new Promise<never>((_, rej) => setTimeout(() => rej(e), ms(60)));
+  const findP = (id: string) => projects.find((p) => p.id === id);
+  const toolOf = (id: ToolId) => tools.find((t) => t.id === id)!;
+
+  // ---- run simulation ------------------------------------------------------
+  function runQueue(projectId: string, queue: StepId[]) {
+    if (!job) return;
+    const p = findP(projectId);
+    const stepId = queue[0];
+    if (!p || !stepId) {
+      job = null;
+      return;
+    }
+    const runId = `${stamp()}-${stepId}`;
+    const jobId = job.id;
+    job.current = { stepId, runId };
+    const log: string[] = [];
+    runLogs.set(runId, log);
+    const record: RunRecord = {
+      id: runId,
+      projectId,
+      stepId,
+      status: 'running',
+      started: new Date().toISOString(),
+      durationSec: null,
+      exit: null,
+      params: clone(p.params),
+      versions: { tool: MOCK_TOOL_VERSION, reference: REF_STEPS.includes(stepId) ? MOCK_REF_VERSION : null },
+    };
+    runs = [record, ...runs];
+    p.steps[stepId] = { ...(p.steps[stepId] ?? {}), status: 'running' };
+
+    const idx = STEP_IDS.indexOf(stepId);
+    const stages: { stage: string; step: StepId; cached: boolean }[] = [];
+    STEP_IDS.slice(0, idx + 1).forEach((sid) => {
+      const cached = sid !== stepId && p.steps[sid]?.status === 'done';
+      STEP_STAGES[sid].forEach((stage) => stages.push({ stage, step: sid, cached }));
+    });
+    const n = stages.length;
+    const line = (text: string) => {
+      const l = `[${clock()}] ${text}`;
+      log.push(l);
+      emit('run:log', { jobId, line: l });
+    };
+    const insufficient = p.id === 'brain-b' && stepId === 's5';
+    const unresolved = stepId === 's3' ? unresolvedRegions(p) : [];
+    const failing = stepId === 's4' && p.params.s4.workers > 12;
+
+    let t = 0;
+    const at = (delay: number, fn: () => void) => job!.timers.push(window.setTimeout(fn, ms((t += delay))));
+    at(80, () => {
+      line(`Rscript run_stage.R --config runs/${runId}/config.json --outdir runs/${runId}/outputs`);
+      line(`${MOCK_TOOL_VERSION} · reference ${REF_STEPS.includes(stepId) ? MOCK_REF_VERSION : '-'} · to = ${stages[n - 1].stage}`);
+    });
+    stages.forEach((s, i) => {
+      const before = Number((i / n).toFixed(3));
+      const after = Number(((i + 1) / n).toFixed(3));
+      if (s.cached) {
+        at(120, () => {
+          line(`##PROGRESS ${after.toFixed(3)} cached ${s.stage}`);
+          emit('run:progress', { jobId, stepId, fraction: after, stage: s.stage, event: 'cached' });
+        });
+        return;
+      }
+      at(200, () => {
+        line(`##PROGRESS ${before.toFixed(3)} start ${s.stage}`);
+        emit('run:progress', { jobId, stepId, fraction: before, stage: s.stage, event: 'start' });
+      });
+      mockStageLog(s.stage, p).forEach((l) => at(650, () => line(`${s.stage}: ${l}`)));
+      const lastOwn = i === n - 1;
+      if (lastOwn && failing) {
+        at(700, () => {
+          line(`${s.stage}: Error in mclapply(...): cannot allocate memory (workers = ${p.params.s4.workers})`);
+          line(`ERROR: Library matching ran out of memory with ${p.params.s4.workers} workers. Lower the matching workers and run again.`);
+          finish('failed', 1);
+        });
+        return;
+      }
+      at(700, () => {
+        line(`##PROGRESS ${after.toFixed(3)} done ${s.stage}`);
+        emit('run:progress', { jobId, stepId, fraction: after, stage: s.stage, event: 'done' });
+        if (s.step !== stepId) {
+          const st = p.steps[s.step] ?? { status: 'ready' as StepStatus };
+          if (s.stage === STEP_STAGES[s.step][STEP_STAGES[s.step].length - 1]) p.steps[s.step] = { ...st, status: 'done' };
+        }
+      });
+    });
+    at(250, () => {
+      if (unresolved.length) {
+        line(`res$status = UNRESOLVED_REGIONS: ${unresolved.join(', ')} has too few pixels per 20 x 20 block`);
+        finish('insufficient', 3, 'UNRESOLVED_REGIONS');
+      } else if (insufficient) {
+        line('res$status = INSUFFICIENT_FEATURES: fewer than 5 candidates kept after MFC filtering');
+        finish('insufficient', 3);
+      } else finish('done', 0);
+    });
+
+    function finish(status: 'done' | 'failed' | 'insufficient', exit: number, stageStatus = 'INSUFFICIENT_FEATURES') {
+      const prev = p!.steps[stepId] ?? { status: 'ready' as StepStatus };
+      if (status === 'done') markStale(p!, STEP_IDS[Math.min(idx + 1, 5)] as StepId);
+      p!.steps[stepId] = { ...prev, status, lastRun: runId, exit, note: status === 'insufficient' ? stageStatus : undefined };
+      STEP_IDS.slice(idx + 1).forEach((sid) => {
+        const s = p!.steps[sid];
+        if (s && (s.status === 'ready' || s.status === 'blocked')) p!.steps[sid] = { ...s, status: 'blocked' };
+      });
+      settle(p!);
+      record.status = status;
+      record.exit = exit;
+      record.durationSec = Math.round((Date.now() - Date.parse(record.started)) / 1000);
+      line(status === 'done' ? 'Finished (exit 0)' : `Finished with exit ${exit}`);
+      emit('run:done', { jobId, stepId, status, exit });
+      const rest = queue.slice(1);
+      if (status === 'done' && rest.length && job) {
+        job.timers = [];
+        runQueue(projectId, rest);
+      } else job = null;
+    }
+  }
+
+  // ---- tool jobs -----------------------------------------------------------
+  function toolJob(id: ToolId, kind: 'install' | 'uninstall') {
+    const phases: ToolPhase[] = kind === 'install' ? ['download', 'extract', 'verify', 'trial'] : ['extract'];
+    let f = 0;
+    const timer = window.setInterval(() => {
+      f += kind === 'install' ? 0.025 : 0.2;
+      if (f >= 1) {
+        clearInterval(timer);
+        toolTimers.delete(id);
+        const t = toolOf(id);
+        if (kind === 'install') {
+          Object.assign(t, { installed: true, updateAvailable: false, version: t.id === 'ref' ? MOCK_REF_VERSION : t.id === 'msi' ? '0.2.1.9000' : '[version]', bytes: 500_000_000 });
+          if (t.id === 'ref') t.resources = { negative: true, positive: false };
+        } else {
+          Object.assign(t, { installed: false, updateAvailable: false, version: undefined, bytes: undefined, resources: undefined });
+        }
+        emit('tool:done', { toolId: id, ok: true, error: null });
+        return;
+      }
+      const phase = phases[Math.min(phases.length - 1, Math.floor(f * phases.length))];
+      emit('tool:progress', { toolId: id, phase, fraction: Number(f.toFixed(3)) });
+    }, ms(120));
+    toolTimers.set(id, timer);
+  }
+
+  // ---- Backend -------------------------------------------------------------
+  return {
+    on(name, cb) {
+      const set = listeners.get(name) ?? new Set();
+      set.add(cb as (p: unknown) => void);
+      listeners.set(name, set);
+      return () => set.delete(cb as (p: unknown) => void);
+    },
+
+    ListProjects: () => later(projects),
+    GetProject: (id) => {
+      const p = findP(id);
+      return p ? later(p) : fail(err('This project no longer exists.', `mock: project ${id} not found`));
+    },
+    CreateProject: (name, desc) => {
+      const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
+      let id = base;
+      for (let i = 2; findP(id); i++) id = `${base}-${i}`;
+      const p: Project = {
+        id,
+        name: name.trim(),
+        desc,
+        created: new Date().toISOString(),
+        data: null,
+        labels: null,
+        params: { s2: { reference: '', comparison: '', exclude: [] }, s4: { ionMode: 'negative', workers: settings.workers } },
+        steps: {},
+        plan: [...STEP_IDS],
+      };
+      settle(p);
+      projects = [...projects, p];
+      return later(p, 200);
+    },
+    RenameProject: (id, name) => {
+      const p = findP(id);
+      if (!p) return fail(err('This project no longer exists.', `mock: ${id}`));
+      p.name = name.trim();
+      return later(p);
+    },
+    DeleteProject: (id) => {
+      if (job?.projectId === id) return fail(err('Stop the running step before deleting this project.', 'mock: job running'));
+      projects = projects.filter((p) => p.id !== id);
+      runs = runs.filter((r) => r.projectId !== id);
+      return later(undefined, 200);
+    },
+    AddData: (projectId) =>
+      new Promise((resolve, reject) => {
+        const p = findP(projectId);
+        if (!p) return reject(err('This project no longer exists.', projectId));
+        const total = 1_180_000_000;
+        let copied = 0;
+        const timer = window.setInterval(() => {
+          copied = Math.min(total, copied + total / 14);
+          emit('import:progress', { projectId, copied: Math.round(copied), total });
+          if (copied >= total) {
+            clearInterval(timer);
+            const stem = p.data ? `section_${pad(p.data.files.length / 2 + 1)}` : 'section_01';
+            p.data = { format: 'imzml', files: [...(p.data?.files ?? []), `data/${stem}.imzML`, `data/${stem}.ibd`], bytes: (p.data?.bytes ?? 0) + total };
+            markStale(p, 's1');
+            settle(p);
+            resolve(clone(p));
+          }
+        }, ms(110));
+      }),
+    ImportLabels: (projectId) => {
+      const p = findP(projectId);
+      if (!p) return fail(err('This project no longer exists.', projectId));
+      if (!p.data) return fail(err('Add the MSI data before importing region labels.', 'mock: no data'));
+      const regions = p.labels?.regions ?? [
+        { name: 'cortex', pixels: 1830 },
+        { name: 'medulla', pixels: 1215 },
+        { name: 'background', pixels: 640 },
+      ];
+      p.labels = { file: p.labels?.file ?? 'data/labels.tsv', regions };
+      p.params.s2 = { reference: regions[0].name, comparison: regions[1]?.name ?? '', exclude: regions.slice(2).map((r) => r.name) };
+      markStale(p, 's1');
+      settle(p);
+      return later(p, 300);
+    },
+    SaveParams: (projectId, stepId: ParamStep | 'plan', params) => {
+      const p = findP(projectId);
+      if (!p) return fail(err('This project no longer exists.', projectId));
+      if (job?.projectId === projectId) return fail(err('Parameters cannot change while a step is running.', 'mock: job running'));
+      if (stepId === 'plan') {
+        p.plan = STEP_IDS.filter((s) => (params as { plan: StepId[] }).plan.includes(s));
+      } else if (stepId === 's2') {
+        const next = params as Project['params']['s2'];
+        const changed = JSON.stringify(next) !== JSON.stringify(p.params.s2);
+        p.params.s2 = next;
+        if (changed) markStale(p, 's1'); // CONTRACT §2 / guide 8.3
+      } else if (stepId === 's4') {
+        const next = params as Project['params']['s4'];
+        const changed = next.ionMode !== p.params.s4.ionMode;
+        p.params.s4 = next;
+        if (changed) markStale(p, 's1');
+      }
+      settle(p);
+      return later(p);
+    },
+    RunSteps: (projectId, stepIds) => {
+      if (job) return fail(err('Another step is already running. Only one workflow task runs at a time.', 'mock: busy'));
+      const p = findP(projectId);
+      if (!p) return fail(err('This project no longer exists.', projectId));
+      const queue = STEP_IDS.filter((s) => stepIds.includes(s));
+      if (!queue.length) return fail(err('Nothing to run.', 'mock: empty step list'));
+      const id = `job-${++jobSeq}`;
+      job = { id, projectId, timers: [], current: null };
+      setTimeout(() => runQueue(projectId, queue), 0);
+      return later(id, 10);
+    },
+    StopRun: (jobId) => {
+      if (!job || job.id !== jobId) return later(undefined);
+      job.timers.forEach((t) => clearTimeout(t));
+      const cur = job.current;
+      const p = findP(job.projectId);
+      if (cur && p) {
+        const rec = runs.find((r) => r.id === cur.runId);
+        if (rec) Object.assign(rec, { status: 'stopped', exit: 143, durationSec: Math.round((Date.now() - Date.parse(rec.started)) / 1000) });
+        p.steps[cur.stepId] = { ...(p.steps[cur.stepId] ?? {}), status: 'stopped', lastRun: cur.runId, exit: 143 };
+        runLogs.get(cur.runId)?.push(`[${clock()}] Stopped by user (process group killed)`);
+        emit('run:log', { jobId, line: `[${clock()}] Stopped by user (process group killed)` });
+        settle(p);
+        emit('run:done', { jobId, stepId: cur.stepId, status: 'stopped', exit: 143 });
+      }
+      job = null;
+      return later(undefined);
+    },
+    ListTools: () => later(tools),
+    InstallTool: (id) => {
+      if (toolTimers.has(id)) return fail(err('This tool is already being installed.', id));
+      toolJob(id, 'install');
+      return later(undefined, 10);
+    },
+    UninstallTool: (id) => {
+      if (toolTimers.has(id)) return fail(err('Wait for the current job on this tool to finish.', id));
+      toolJob(id, 'uninstall');
+      return later(undefined, 10);
+    },
+    CancelToolJob: (id) => {
+      const t = toolTimers.get(id);
+      if (t) clearInterval(t);
+      toolTimers.delete(id);
+      emit('tool:done', { toolId: id, ok: false, error: 'Cancelled' });
+      return later(undefined);
+    },
+    LaunchShiny: (id) => {
+      if (!toolOf(id)?.installed) return fail(err('Install this app first.', id));
+      return later('http://127.0.0.1:[port]', 1600);
+    },
+    StopShiny: () => later(undefined),
+    ListRuns: (projectId) => later(projectId ? runs.filter((r) => r.projectId === projectId) : runs),
+    GetRunLog: (runId) => {
+      const live = runLogs.get(runId);
+      if (live) return later(live);
+      const r = runs.find((x) => x.id === runId);
+      if (!r) return fail(err('This run no longer exists.', runId));
+      const p = findP(r.projectId);
+      const lines = [`Rscript run_stage.R --config runs/${runId}/config.json --outdir runs/${runId}/outputs`];
+      const idx = STEP_IDS.indexOf(r.stepId);
+      STEP_IDS.slice(0, idx).forEach((sid) => STEP_STAGES[sid].forEach((s) => lines.push(`##PROGRESS cached ${s}`)));
+      STEP_STAGES[r.stepId].forEach((s) => {
+        lines.push(`##PROGRESS start ${s}`);
+        if (p) mockStageLog(s, p).forEach((l) => lines.push(`${s}: ${l}`));
+        lines.push(`##PROGRESS done ${s}`);
+      });
+      if (r.status === 'failed') lines.push('Error in mclapply(...): cannot allocate memory (workers = 16)', 'ERROR: Library matching ran out of memory with 16 workers. Lower the matching workers and run again.');
+      if (r.status === 'insufficient') lines.push('res$status = INSUFFICIENT_FEATURES');
+      lines.push(`Finished with exit ${r.exit ?? '-'}`);
+      return later(lines);
+    },
+    GetResult: (runId, name) => {
+      const r = runs.find((x) => x.id === runId);
+      const p = r && findP(r.projectId);
+      if (!r || !p) return fail(err('This result is no longer available.', runId));
+      try {
+        return later(mockResult(p, r.stepId, name), 150);
+      } catch (e) {
+        return fail(e as ApiError);
+      }
+    },
+    GetSettings: () => later(settings),
+    SaveSettings: (s) => {
+      settings = clone(s);
+      return later(settings);
+    },
+    Env: () => later(env, 10),
+  };
+}
+
+export type MockBackend = ReturnType<typeof createMockBackend>;

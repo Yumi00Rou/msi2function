@@ -1,0 +1,129 @@
+# Build, sign, notarize and publish the macOS DMG on a version tag (guide §12).
+# Secrets (never commit certificates or keys):
+#   MACOS_CERT_P12_BASE64, MACOS_CERT_PASSWORD   Developer ID Application certificate (.p12, base64)
+#   MACOS_SIGN_IDENTITY                          e.g. "Developer ID Application: Shen Lab (TEAMID)"
+#   ASC_API_KEY_P8_BASE64, ASC_API_KEY_ID, ASC_API_ISSUER   App Store Connect API key for notarytool
+# TODO(release): environment pack (conda-pack) and R CMD build of massdataset /
+# msidataset at pinned commits (guide §7.3, §7.6) are separate jobs, not yet written.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GO_VERSION: "1.26.x"          # wails v2.17.1 requires Go >= 1.26
+  NODE_VERSION: "20"
+  WAILS_VERSION: "v2.17.1"
+  # TODO(release): pin after testing; upgrading micromamba is a deliberate change (guide §7.1).
+  MICROMAMBA_VERSION: "2.3.0-1"
+  MICROMAMBA_SHA256_ARM64: ""   # TODO(release): fill to verify the download
+  MICROMAMBA_SHA256_X64: ""     # TODO(release)
+
+jobs:
+  test:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Go vet and unit tests (internal packages need no frontend)
+        run: |
+          go vet ./internal/...
+          go test ./internal/...
+
+  macos:
+    needs: test
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}
+
+      - name: Build universal app
+        run: wails build -platform darwin/universal -clean
+
+      - name: Bundle micromamba and tools into Contents/Resources
+        run: |
+          set -euo pipefail
+          APP=build/bin/MSI2Function.app
+          RES="$APP/Contents/Resources"
+          mkdir -p "$RES/bin" "$RES/tools"
+          base="https://github.com/mamba-org/micromamba-releases/releases/download/${MICROMAMBA_VERSION}"
+          curl -fsSL -o mm-arm64 "$base/micromamba-osx-arm64"
+          curl -fsSL -o mm-x64   "$base/micromamba-osx-64"
+          if [ -n "$MICROMAMBA_SHA256_ARM64" ]; then echo "$MICROMAMBA_SHA256_ARM64  mm-arm64" | shasum -a 256 -c -; fi
+          if [ -n "$MICROMAMBA_SHA256_X64" ];   then echo "$MICROMAMBA_SHA256_X64  mm-x64"     | shasum -a 256 -c -; fi
+          lipo -create mm-arm64 mm-x64 -output "$RES/bin/micromamba"
+          chmod +x "$RES/bin/micromamba"
+          # run_stage.R, locks/, vendor/*.tar.gz, example/ -> copied to <data root>/tools on install
+          cp -R tools/msidataset "$RES/tools/msidataset"
+
+      - name: Import signing certificate
+        env:
+          P12: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KC="$RUNNER_TEMP/build.keychain-db"
+          KC_PW="$(openssl rand -hex 16)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KC_PW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PW" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PW" "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+
+      - name: Sign (inside out, never --deep)
+        env:
+          ID: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          set -euo pipefail
+          APP=build/bin/MSI2Function.app
+          codesign --force --options runtime --timestamp --sign "$ID" "$APP/Contents/Resources/bin/micromamba"
+          codesign --force --options runtime --timestamp --entitlements build/darwin/entitlements.plist --sign "$ID" "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: Make DMG
+        run: |
+          set -euo pipefail
+          VER="${GITHUB_REF_NAME#v}"
+          mkdir -p dmg && cp -R build/bin/MSI2Function.app dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname "MSI2Function" -srcfolder dmg -ov -format UDZO "MSI2Function-${VER}-macos.dmg"
+          codesign --force --timestamp --sign "${{ secrets.MACOS_SIGN_IDENTITY }}" "MSI2Function-${VER}-macos.dmg"
+          echo "DMG=MSI2Function-${VER}-macos.dmg" >> "$GITHUB_ENV"
+
+      - name: Notarize and staple
+        env:
+          KEY_B64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          echo "$KEY_B64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          xcrun notarytool submit "$DMG" --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$KEY_ID" --issuer "$ISSUER" --wait
+          xcrun stapler staple "$DMG"
+          spctl -a -vvv -t install "$DMG"
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "$DMG" --title "MSI2Function $GITHUB_REF_NAME" --generate-notes
