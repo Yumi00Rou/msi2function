@@ -113,12 +113,11 @@ export function StepResult({ p, step }: { p: Project; step: StepId }) {
       {tab === 'evidence' && <Evidence runId={runId!} names={manifest.files.filter((f) => f.name.startsWith('evidence/')).map((f) => f.name)} />}
       {tab === 'files' && (
         <div>
-          <div className="tr th" style={{ gridTemplateColumns: 'minmax(0, 2fr) repeat(3, minmax(0, 1fr))' }}><span>{t('cFile')}</span><span>{t('cShownAs')}</span><span>{t('cSize')}</span><span>Rows</span></div>
+          <div className="tr th" style={{ gridTemplateColumns: 'minmax(0, 2fr) repeat(2, minmax(0, 1fr))' }}><span>{t('cFile')}</span><span>{t('cShownAs')}</span><span>{t('cRows')}</span></div>
           {[{ name: 'manifest.json', kind: 'json' as const, rows: undefined }, ...manifest.files].map((f) => (
-            <div key={f.name} className="tr" style={{ gridTemplateColumns: 'minmax(0, 2fr) repeat(3, minmax(0, 1fr))' }}>
+            <div key={f.name} className="tr" style={{ gridTemplateColumns: 'minmax(0, 2fr) repeat(2, minmax(0, 1fr))' }}>
               <span className="ell">{f.name}</span>
               <span className="mut">{f.kind === 'table' ? t('asTable') : f.kind === 'plot' ? t('asPlot') : f.kind === 'viz' ? t('charts') : f.kind === 'json' ? t('asJson') : t('asFile')}</span>
-              <span className="mut">[size]</span>
               <span className="mut">{f.rows?.toLocaleString() ?? '—'}</span>
             </div>
           ))}

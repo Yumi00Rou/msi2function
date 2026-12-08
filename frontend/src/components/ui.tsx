@@ -12,13 +12,18 @@ export function Status({ status, label, t, className = '', style }: { status: St
   );
 }
 
+/** Progress bar; pct < 0 means "unknown" (Go sends fraction -1) and shows a moving bar. */
 export function Bar({ pct, width, cached }: { pct: number; width?: number | string; cached?: boolean }) {
+  const ind = pct < 0;
   return (
-    <span className={`bar ${cached ? 'cached' : ''}`} style={{ width, display: 'block' }} role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+    <span className={`bar ${cached ? 'cached' : ''} ${ind ? 'ind' : ''}`} style={{ width, display: 'block' }} role="progressbar" aria-valuenow={ind ? undefined : Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
       <i style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
     </span>
   );
 }
+
+/** "42%" for a known fraction, "…" while it is unknown (< 0). */
+export const pctText = (fraction: number) => (fraction < 0 ? '…' : `${Math.round(fraction * 100)}%`);
 
 export function PageHead({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   return (

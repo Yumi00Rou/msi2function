@@ -40,7 +40,7 @@ export function Shiny() {
           {sel && (
             <section className="card">
               <div className="ch"><div className="flex min-w-0 flex-col"><span className="mut" style={{ fontSize: 12 }}>{t('details')}</span><span className="h2 ell">{t(`tool_${sel.id}`)}</span></div></div>
-              <Kv k={t('about')}>{t('aboutTool')}</Kv>
+              <Kv k={t('about')}>{t('aboutTool_shiny')}</Kv>
               <Kv k={t('cStatus')}><Status status={status(sel.id)[0]} label={status(sel.id)[1]} /></Kv>
               <Kv k={t('cVersion')}>{sel.version ?? '—'}</Kv>
               {s.settings.advanced && <Kv k={t('address')}>{sh.active === sel.id && sh.url ? sh.url : '—'}</Kv>}

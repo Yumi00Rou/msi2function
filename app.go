@@ -388,6 +388,9 @@ func (a *App) importLabels(p *project.Project, path string) (*project.Project, e
 				q.Params.S2 = nil // the chosen regions no longer exist
 			}
 		}
+		if q.Params.S2 == nil || q.Params.S2.Reference == "" {
+			q.Params.S2 = project.DefaultS2(res.Regions)
+		}
 		project.MarkStale(q, "s1", true) // labels are part of the config hash
 		return nil
 	})
@@ -441,11 +444,15 @@ func (a *App) RunSteps(projectID string, stepIDs []string) (string, error) {
 	if importing {
 		return "", apperr.Msg("这个项目正在导入数据，请等导入结束。")
 	}
-	// The reference pack must be installed before any step runs: installing it
-	// later changes the pipeline config and invalidates the s1–s3 checkpoints
-	// (CONTRACT §9.6, decided 2026-12-03).
+	// Only steps 04–06 need the reference pack (CONTRACT §9.6, revised
+	// 2026-12-08). Steps 01–03 run without it; once it is installed the config
+	// hash changes, so the first 04 run recomputes 01–03 inside run_pipeline.
 	if !a.referenceInstalled() {
-		return "", apperr.Msg("请先在「工具」页安装 msidataset 参考资源，再运行分析。")
+		for _, id := range stepIDs {
+			if def, ok := project.Def(id); ok && def.NeedsRef {
+				return "", apperr.Msg("第 04–06 步需要先在工具页安装参考资源。")
+			}
+		}
 	}
 	return a.runner.RunSteps(projectID, stepIDs)
 }
@@ -478,6 +485,29 @@ func (a *App) GetResult(runID, name string) (*runner.Result, error) {
 func (a *App) ListTools() ([]tools.Info, error) { return a.tools.List(), nil }
 
 func (a *App) InstallTool(id string) error { return a.tools.Install(id) }
+
+// ChooseReferencePack lets the user pick a local reference pack
+// (msidataset-reference-<ver>.tar.gz), stores it as settings.referenceSource
+// and returns the path ("" when cancelled). Used until the pack has a
+// download URL (guide §7.5).
+func (a *App) ChooseReferencePack() (string, error) {
+	path, err := wruntime.OpenFileDialog(a.ctx, wruntime.OpenDialogOptions{
+		Title:   a.tr("选择参考资源包（msidataset-reference-*.tar.gz）", "Choose the reference pack (msidataset-reference-*.tar.gz)"),
+		Filters: []wruntime.FileFilter{{DisplayName: "msidataset reference (.tar.gz)", Pattern: "*.tar.gz;*.tgz;*.gz"}},
+	})
+	if err != nil {
+		return "", apperr.New("无法打开文件对话框。", err)
+	}
+	if path == "" {
+		return "", nil
+	}
+	s := a.currentSettings()
+	s.ReferenceSource = path
+	if _, err := a.SaveSettings(s); err != nil {
+		return "", err
+	}
+	return path, nil
+}
 
 func (a *App) UninstallTool(id string) error {
 	if a.runner.Busy() {
@@ -541,6 +571,22 @@ func (a *App) SaveSettings(s settings.Settings) (settings.Settings, error) {
 		wruntime.MenuUpdateApplicationMenu(a.ctx)
 	}
 	return s, nil
+}
+
+// DiskUsage is shown in Preferences → Data and storage.
+type DiskUsage struct {
+	Tools    int64 `json:"tools"`    // tools, envs, reference, micromamba cache
+	Projects int64 `json:"projects"` // all projects (data, runs, checkpoints)
+}
+
+// DiskUsage walks the data root; it can take a moment on large projects.
+func (a *App) DiskUsage() (DiskUsage, error) {
+	var u DiskUsage
+	for _, d := range []string{a.layout.Tools(), a.layout.Envs(), a.layout.Reference(), a.layout.Mamba()} {
+		u.Tools += fsutil.DirSize(d)
+	}
+	u.Projects = fsutil.DirSize(a.layout.Projects())
+	return u, nil
 }
 
 // EnvInfo is returned by Env().

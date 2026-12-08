@@ -1,7 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { api } from '../api/api';
+import type { DiskUsage } from '../api/types';
 import { store } from '../store/store';
 import { useApp } from '../store/useStore';
-import { Kv, Seg } from './ui';
+import { Kv, Seg, fmtBytes } from './ui';
 
 function Shell({ title, width = 480, children }: { title: string; width?: number; children: ReactNode }) {
   const { t } = useApp();
@@ -48,7 +50,7 @@ function NameDialog({ mode, id }: { mode: 'new' | 'rename'; id?: string }) {
         {mode === 'new' && (
           <>
             <label className="fl"><span>{t('cDescOpt')}</span><input className="fld" value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
-            <div className="fl"><span>{t('location')}</span><span className="mut" style={{ wordBreak: 'break-all' }}>{`${root}${root.includes('\\') ? '\\' : '/'}projects${root.includes('\\') ? '\\' : '/'}[id]`}</span><span className="mut" style={{ fontSize: 12 }}>{t('locationHint')}</span></div>
+            <div className="fl"><span>{t('location')}</span><span className="mut" style={{ wordBreak: 'break-all' }}>{`${root}${root.includes('\\') ? '\\' : '/'}projects${root.includes('\\') ? '\\' : '/'}${t('autoId')}`}</span><span className="mut" style={{ fontSize: 12 }}>{t('locationHint')}</span></div>
           </>
         )}
       </form>
@@ -124,6 +126,15 @@ function PrefsDialog() {
   const [tab, setTab] = useState<'general' | 'data'>('general');
   const st = s.settings;
   const save = (patch: Partial<typeof st>) => void store.saveSettings({ ...st, ...patch });
+  const [usage, setUsage] = useState<DiskUsage | null>(null);
+  const [refSrc, setRefSrc] = useState(st.referenceSource ?? '');
+  useEffect(() => setRefSrc(st.referenceSource ?? ''), [st.referenceSource]);
+  useEffect(() => {
+    if (tab !== 'data') return;
+    let live = true;
+    api.DiskUsage().then((u) => live && setUsage(u)).catch(() => live && setUsage(null));
+    return () => { live = false; };
+  }, [tab]);
   return (
     <Shell title={t('prefs')} width={660}>
       <div className="flex flex-wrap" style={{ minHeight: 300 }}>
@@ -164,8 +175,15 @@ function PrefsDialog() {
               <label className="fl" style={{ maxWidth: 260 }}><span>{t('defWorkers')}</span>
                 <input className="fld" type="number" min={1} max={64} value={st.workers} onChange={(e) => save({ workers: Math.max(1, Number(e.target.value) || 1) })} />
               </label>
-              <Kv k={t('toolsAndEnvs')}>[size]</Kv>
-              <Kv k={t('projects')}>[size]</Kv>
+              <div className="fl"><span>{t('refSource')}</span>
+                <span className="flex gap-1.5">
+                  <input className="fld" value={refSrc} placeholder={t('notSet')} onChange={(e) => setRefSrc(e.target.value)} onBlur={() => refSrc.trim() !== (st.referenceSource ?? '') && save({ referenceSource: refSrc.trim() })} />
+                  <button className="btn" onClick={() => void store.chooseReferencePack()}>{t('chooseFile')}</button>
+                </span>
+                <span className="mut" style={{ fontSize: 12 }}>{t('refSourceHint')}</span>
+              </div>
+              <Kv k={t('toolsAndEnvs')}>{usage ? fmtBytes(usage.tools) : t('computing')}</Kv>
+              <Kv k={t('projects')}>{usage ? fmtBytes(usage.projects) : t('computing')}</Kv>
             </>
           )}
         </div>

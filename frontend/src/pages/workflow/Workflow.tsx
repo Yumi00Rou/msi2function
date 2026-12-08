@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { STEP_IDS, STEP_STAGES, type Project, type StepId } from '../../api/types';
 import { store } from '../../store/store';
 import { useApp } from '../../store/useStore';
-import { Bar, PageHead, Status, stepNo } from '../../components/ui';
+import { Bar, PageHead, Status, pctText, stepNo } from '../../components/ui';
 import { LogPanel } from '../../components/LogPanel';
 import { StepGrid } from './StepGrid';
 import { ParamPanel } from './ParamPanel';
@@ -86,7 +86,7 @@ function NeedRef() {
           <>
             <span className="st running"><i />{tj.phase ? t(`phase_${tj.phase}`) : t('installing')}</span>
             <Bar pct={tj.fraction * 100} width={180} />
-            <span className="mut">{Math.round(tj.fraction * 100)}%</span>
+            <span className="mut">{pctText(tj.fraction)}</span>
             <button className="btn q" onClick={() => void store.cancelToolJob('ref')}>{t('cancel')}</button>
           </>
         ) : (
@@ -105,7 +105,7 @@ function StepCard({ p, step }: { p: Project; step: StepId }) {
   const st = store.stepStatus(p, step);
   const idx = STEP_IDS.indexOf(step);
   const rec = p.steps[step];
-  const needRef = !store.tool('ref')?.installed;
+  const needRef = store.needsRef(step) && !store.tool('ref')?.installed;
   const noMsi = !store.tool('msi')?.installed;
   const imp = s.imports[p.id];
   const { reference, comparison } = p.params.s2;

@@ -195,6 +195,20 @@ type Requirements struct {
 // step: stored results win; otherwise ready/blocked/off are derived.
 func View(p *Project, req Requirements) *Project {
 	cp := *p
+	// The UI always gets both parameter objects (a new project has no s2 yet).
+	if cp.Params.S2 == nil {
+		cp.Params.S2 = &S2Params{Exclude: []string{}}
+	} else if cp.Params.S2.Exclude == nil {
+		s2 := *cp.Params.S2
+		s2.Exclude = []string{}
+		cp.Params.S2 = &s2
+	}
+	if cp.Params.S4 == nil {
+		cp.Params.S4 = &S4Params{IonMode: "negative", Workers: 4}
+	}
+	if cp.Plan == nil {
+		cp.Plan = DefaultPlan()
+	}
 	cp.Steps = map[string]*StepState{}
 	inPlan := map[string]bool{}
 	for _, id := range p.Plan {
@@ -328,6 +342,31 @@ func ApplyParams(p *Project, stepID string, raw []byte) (bool, error) {
 		return false, apperr.Msg(fmt.Sprintf("步骤 %s 没有可保存的参数。", stepID))
 	}
 	return true, nil
+}
+
+// DefaultS2 picks the two largest regions after a label import: the largest
+// is the reference, the next the comparison. Nil with fewer than two regions.
+// Regions named like VESSEL / background are never picked and are put in
+// Exclude (the bundled demo uses exactly this: cortex / medulla, exclude VESSEL).
+func DefaultS2(regions []Region) *S2Params {
+	rs := append([]Region(nil), regions...)
+	sort.SliceStable(rs, func(i, j int) bool { return rs[i].Pixels > rs[j].Pixels })
+	var pick []string
+	ex := []string{}
+	for _, r := range rs {
+		switch strings.ToLower(r.Name) {
+		case "vessel", "vessels", "background", "bg", "exclude", "excluded":
+			ex = append(ex, r.Name)
+			continue
+		}
+		if len(pick) < 2 {
+			pick = append(pick, r.Name)
+		}
+	}
+	if len(pick) < 2 {
+		return nil
+	}
+	return &S2Params{Reference: pick[0], Comparison: pick[1], Exclude: ex}
 }
 
 func validateS2(p *Project, v *S2Params) error {

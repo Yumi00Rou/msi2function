@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Tool } from '../api/types';
 import { store } from '../store/store';
 import { useApp } from '../store/useStore';
-import { Bar, Kv, PageHead, Seg, Status, fmtBytes } from '../components/ui';
+import { Bar, Kv, PageHead, Seg, Status, fmtBytes, pctText } from '../components/ui';
 import type { T } from '../i18n';
 
 const kindLabel = (k: Tool['kind'], t: T) => (k === 'analysis' ? t('kAnalysis') : k === 'reference' ? t('kRef') : t('kShiny'));
@@ -40,14 +40,14 @@ export function Tools() {
                   <button className="rb" aria-pressed={x.id === sel?.id} onClick={() => store.set({ toolPick: x.id })}>
                     <span className="flex min-w-0 flex-col">
                       <b className="ell">{t(`tool_${x.id}`)}</b>
-                      <span className="mut ell" style={{ fontSize: 12 }}>{kindLabel(x.kind, t)} · {x.installed ? `${x.version ?? '[version]'} · ${fmtBytes(x.bytes)}` : '—'}{x.id === 'ref' && x.installed ? ` · ${t('resources')}: ${resText(x, t)}` : ''}</span>
+                      <span className="mut ell" style={{ fontSize: 12 }}>{kindLabel(x.kind, t)} · {x.installed ? `${x.version ?? '—'} · ${fmtBytes(x.bytes)}` : '—'}{x.id === 'ref' && x.installed ? ` · ${t('resources')}: ${resText(x, t)}` : ''}</span>
                     </span>
                   </button>
                   <Status status={cls} label={label} style={{ minWidth: 110 }} />
                   <span className="flex items-center justify-end gap-2" style={{ minWidth: 160 }}>
                     {j ? (
                       <>
-                        {j.kind === 'install' && <><Bar pct={j.fraction * 100} width={90} /><span className="mut" style={{ fontSize: 12, width: 34 }}>{Math.round(j.fraction * 100)}%</span></>}
+                        {j.kind === 'install' && <><Bar pct={j.fraction * 100} width={90} /><span className="mut" style={{ fontSize: 12, width: 34 }}>{pctText(j.fraction)}</span></>}
                         {j.kind === 'install' && <button className="btn q" onClick={() => void store.cancelToolJob(x.id)}>{t('cancel')}</button>}
                       </>
                     ) : x.installed ? (
@@ -75,9 +75,9 @@ export function Tools() {
               <div className="flex min-w-0 flex-col" style={{ flex: '1 1 auto' }}><span className="mut" style={{ fontSize: 12 }}>{t('toolDetails')}</span><span className="h2 ell">{t(`tool_${sel.id}`)}</span></div>
               <Status status={status(sel)[0]} label={status(sel)[1]} />
             </div>
-            <Kv k={t('about')}>{t('aboutTool')}</Kv>
+            <Kv k={t('about')}>{t(sel.kind === 'shiny' ? 'aboutTool_shiny' : sel.id === 'ref' ? 'aboutTool_ref' : 'aboutTool_msi')}</Kv>
             <Kv k={t('cType')}>{kindLabel(sel.kind, t)}</Kv>
-            <Kv k={t('cVersion')}>{sel.installed ? (sel.version ?? '[version]') : '—'}</Kv>
+            <Kv k={t('cVersion')}>{sel.installed ? (sel.version ?? '—') : '—'}</Kv>
             <Kv k={t('cSize')}>{fmtBytes(sel.bytes)}</Kv>
             {sel.id === 'ref' && <Kv k={t('resources')}>{resText(sel, t)}</Kv>}
             <Kv k={t('usedBy')}>{usedBy(sel, t)}</Kv>

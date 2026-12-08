@@ -1,7 +1,7 @@
 // All UI state and every action. Pages read state through useAppState() and call store.<action>().
 // Backend calls go through src/api/api.ts only; Go events are written into state with store.set().
 
-import { api, isMock, onEvent, toApiError } from '../api/api';
+import { api, isMock, onEvent, setErrorLang, toApiError } from '../api/api';
 import {
 
   STEP_IDS,
@@ -154,6 +154,7 @@ export class AppStore {
   set(patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) {
     const p = typeof patch === 'function' ? patch(this.state) : patch;
     this.state = { ...this.state, ...p };
+    if (p.lang) setErrorLang(p.lang);
     this.listeners.forEach((l) => l());
   }
 
@@ -267,7 +268,12 @@ export class AppStore {
       const t = this.t;
       const name = t(`tool_${e.toolId}` as const);
       if (e.ok) this.toast(t(kind === 'uninstall' ? 'toRemoved' : 'toInstalled', { n: name }));
-      else this.toast(t('toToolFail', { n: name, e: e.error ?? '' }), { error: e.error !== 'Cancelled' });
+      else {
+        const cancelled = !e.error || e.error === 'Cancelled' || /context canceled/i.test(e.error);
+        const msg = cancelled ? t('cancelled') : toApiError(e.error).message;
+        this.toast(t('toToolFail', { n: name, e: msg }), { error: !cancelled });
+        if (!cancelled && e.error) console.warn('[MSI2Function]', toApiError(e.error).detail);
+      }
       await this.refreshTools();
     });
   }
@@ -299,7 +305,8 @@ export class AppStore {
     const t = this.t;
     if (this.state.job) return 'busy';
     if (!this.tool('msi')?.installed) return t('ntTool');
-    if (!this.tool('ref')?.installed) return t('needRef'); // reference pack is required before any step (CONTRACT §9.6)
+    // Only steps 04–06 need the reference pack (CONTRACT §9.6, revised 2026-12-08).
+    if (this.needsRef(id) && !this.tool('ref')?.installed) return t('needRef');
     if (!p.data) return t('ntNeedData');
     if (id !== 's1') {
       if (!p.labels) return t('ntNeedLabels');
@@ -313,8 +320,15 @@ export class AppStore {
     return null;
   }
 
+  /** Steps 04–06 read the reference pack. */
+  needsRef(id: StepId): boolean {
+    return id === 's4' || id === 's5' || id === 's6';
+  }
+
+  /** Without the reference pack, "Run all" runs the steps that do not need it (01–03). */
   runAllList(p: Project): StepId[] {
-    return p.plan.filter((id) => p.steps[id]?.status !== 'done');
+    const ref = !!this.tool('ref')?.installed;
+    return p.plan.filter((id) => p.steps[id]?.status !== 'done' && (ref || !this.needsRef(id)));
   }
 
   toast(text: string, opts: { error?: boolean; action?: Toast['action'] } = {}) {
@@ -436,7 +450,12 @@ export class AppStore {
     this.set({ demoBusy: true });
     try {
       const p = await api.CreateDemoProject();
-      this.set((s) => ({ projects: [...s.projects, p], currentId: p.id, dialog: null, projPick: p.id, selStep: { ...s.selStep, [p.id]: 's1' } }));
+      // The demo import emits import:progress like AddData; clear it so the data card does not stay at 100 %.
+      this.set((s) => {
+        const imports = { ...s.imports };
+        delete imports[p.id];
+        return { imports, projects: [...s.projects, p], currentId: p.id, dialog: null, projPick: p.id, selStep: { ...s.selStep, [p.id]: 's1' } };
+      });
       this.go('workflow');
       this.toast(this.t('toDemo', { n: p.name }));
     } catch (e) {
@@ -618,12 +637,28 @@ export class AppStore {
   // ---------------------------------------------------------------- tools
   async installTool(id: ToolId) {
     if (this.state.toolJobs[id]) return;
+    // The reference pack has no download URL yet: ask for the local .tar.gz first.
+    if (id === 'ref' && !this.state.settings.referenceSource) {
+      if (!(await this.chooseReferencePack())) return;
+    }
     this.set((s) => ({ toolJobs: { ...s.toolJobs, [id]: { kind: 'install', phase: 'download', fraction: 0 } } }));
     try {
       await api.InstallTool(id);
     } catch (e) {
       this.clearToolJob(id);
       this.fail(e);
+    }
+  }
+  /** Pick a local reference pack file; returns false when cancelled. */
+  async chooseReferencePack(): Promise<boolean> {
+    try {
+      const path = await api.ChooseReferencePack();
+      if (!path) return false;
+      this.set({ settings: await api.GetSettings() });
+      return true;
+    } catch (e) {
+      this.fail(e);
+      return false;
     }
   }
   async uninstallTool(id: ToolId) {

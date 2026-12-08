@@ -1,0 +1,10 @@
+# Data files are embedded (go:embed) and compared byte for byte across
+# platforms: keep them LF everywhere (Mac test 2026-12-08 found the Windows
+# checkout's CRLF pixels.csv differing from the Mac build's copy).
+*.csv  text eol=lf
+*.tsv  text eol=lf
+*.R    text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.sh   text eol=lf
+*.lock text eol=lf

@@ -1,6 +1,8 @@
 package project
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -198,5 +200,36 @@ func TestStoreCRUD(t *testing.T) {
 	}
 	if _, err := s.Get("../etc"); err == nil {
 		t.Error("bad id must fail")
+	}
+}
+
+// A new project (no labels, no s2) must still give the UI both parameter
+// objects: the Workflow page reads params.s2 directly (Mac test 2026-12-08).
+func TestViewFillsDefaultParams(t *testing.T) {
+	p := New("p1", "x", 4, time.Now())
+	p.Params.S4 = nil
+	v := View(p, Requirements{MsiInstalled: true})
+	if v.Params.S2 == nil || v.Params.S2.Exclude == nil || v.Params.S4 == nil || v.Params.S4.IonMode != "negative" {
+		t.Fatalf("view params = %+v", v.Params)
+	}
+	if p.Params.S2 != nil || p.Params.S4 != nil {
+		t.Fatal("View must not change the stored project")
+	}
+	b, _ := json.Marshal(v)
+	if !strings.Contains(string(b), `"s2":{"reference":"","comparison":"","exclude":[]}`) {
+		t.Fatalf("json = %s", b)
+	}
+	if v.Steps["s2"].Status != Blocked {
+		t.Fatalf("s2 status = %s", v.Steps["s2"].Status)
+	}
+}
+
+func TestDefaultS2(t *testing.T) {
+	got := DefaultS2([]Region{{"VESSEL", 9000}, {"medulla", 2134}, {"cortex", 3072}})
+	if got == nil || got.Reference != "cortex" || got.Comparison != "medulla" || len(got.Exclude) != 1 || got.Exclude[0] != "VESSEL" {
+		t.Fatalf("DefaultS2 = %+v", got)
+	}
+	if DefaultS2([]Region{{"cortex", 10}, {"VESSEL", 5}}) != nil {
+		t.Fatal("one usable region must give nil")
 	}
 }

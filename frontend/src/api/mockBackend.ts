@@ -259,7 +259,8 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
         created: new Date().toISOString(),
         data: null,
         labels: null,
-        params: { s2: { reference: '', comparison: '', exclude: [] }, s4: { ionMode: 'negative', workers: settings.workers } },
+        // Like Go's project.json: a new project has no s2 yet (api.ts normalises it; Mac test 2026-12-08).
+        params: { s4: { ionMode: 'negative', workers: settings.workers } } as Project['params'],
         steps: {},
         plan: [...STEP_IDS],
       };
@@ -372,6 +373,11 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
       toolJob(id, 'uninstall');
       return later(undefined, 10);
     },
+    ChooseReferencePack: () => {
+      settings = { ...settings, referenceSource: '/Users/demo/Downloads/msidataset-reference-2026.12.1.tar.gz' };
+      return later(settings.referenceSource!, 200);
+    },
+    DiskUsage: () => later({ tools: tools.reduce((a, t) => a + (t.bytes ?? 0), 0), projects: 2_480_000_000 }, 150),
     CancelToolJob: (id) => {
       const t = toolTimers.get(id);
       if (t) clearInterval(t);

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -32,6 +33,18 @@ auto_activate_base: false
 func (m *Manager) installMsi(ctx context.Context, r reporter) (err error) {
 	if !fsutil.Exists(m.Micromamba) {
 		return apperr.New("找不到内置的 micromamba，安装包可能不完整。", fmt.Errorf("missing %s", m.Micromamba))
+	}
+	// Cardinal and its dependencies are compiled from source on osx-arm64
+	// (no conda build), which needs the macOS SDK from the Xcode Command Line
+	// Tools. Check first so the user gets a clear message instead of a
+	// compiler error 10 minutes in (Mac test 2026-12-08).
+	sdk := ""
+	if runtime.GOOS == "darwin" {
+		s, err := macSDK(ctx)
+		if err != nil {
+			return apperr.New("需要先安装 Xcode 命令行工具：打开「终端」运行 xcode-select --install，装好后再点安装。", err)
+		}
+		sdk = s
 	}
 	toolDir := m.Layout.MsiToolDir()
 	env := m.Layout.MsiEnv()
@@ -67,7 +80,7 @@ func (m *Manager) installMsi(ctx context.Context, r reporter) (err error) {
 	// 3. Cardinal from Bioconductor source where conda has no build
 	// (osx-arm64: no CardinalIO on bioconda). No-op when already installed.
 	r.progress(PhaseExtract, -1)
-	if _, err := m.mamba(ctx, logPath, "run", "-p", env, "Rscript", filepath.Join(toolDir, "install_cardinal.R")); err != nil {
+	if _, err := m.mambaEnv(ctx, logPath, sdkEnv(sdk), "run", "-p", env, "Rscript", filepath.Join(toolDir, "install_cardinal.R")); err != nil {
 		return apperr.New("安装 Cardinal 失败，请检查网络后重试；详细原因见安装日志。", err)
 	}
 
@@ -77,7 +90,7 @@ func (m *Manager) installMsi(ctx context.Context, r reporter) (err error) {
 		return apperr.New("工具包里缺少 R 源码包。", err)
 	}
 	args := append([]string{"run", "-p", env, "R", "CMD", "INSTALL", "--no-test-load"}, tarballs...)
-	if _, err := m.mamba(ctx, logPath, args...); err != nil {
+	if _, err := m.mambaEnv(ctx, logPath, sdkEnv(sdk), args...); err != nil {
 		return apperr.New("安装 msidataset R 包失败，详细原因见安装日志。", err)
 	}
 
@@ -122,7 +135,33 @@ func vendorTarballs(dir string) ([]string, error) {
 
 // mamba runs micromamba with our root prefix, appends output to logPath and
 // returns stdout+stderr. Cancelling ctx stops the whole process tree.
+// macSDK returns the macOS SDK path of the Xcode Command Line Tools.
+func macSDK(ctx context.Context) (string, error) {
+	out, err := exec.CommandContext(ctx, "/usr/bin/xcrun", "--show-sdk-path").Output()
+	if err != nil {
+		return "", fmt.Errorf("xcrun --show-sdk-path: %w", err)
+	}
+	p := strings.TrimSpace(string(out))
+	if p == "" || !fsutil.Exists(p) {
+		return "", fmt.Errorf("xcrun --show-sdk-path gave %q", p)
+	}
+	return p, nil
+}
+
+// sdkEnv points conda's clang at the macOS SDK ("" = nothing to add).
+func sdkEnv(sdk string) []string {
+	if sdk == "" {
+		return nil
+	}
+	return []string{"SDKROOT=" + sdk, "CONDA_BUILD_SYSROOT=" + sdk}
+}
+
 func (m *Manager) mamba(ctx context.Context, logPath string, args ...string) (string, error) {
+	return m.mambaEnv(ctx, logPath, nil, args...)
+}
+
+// mambaEnv runs micromamba with extra environment variables.
+func (m *Manager) mambaEnv(ctx context.Context, logPath string, extra []string, args ...string) (string, error) {
 	logf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		return "", err
@@ -134,6 +173,7 @@ func (m *Manager) mamba(ctx context.Context, logPath string, args ...string) (st
 	cmd := exec.Command(m.Micromamba, args...)
 	cmd.Env = append(os.Environ(), m.Layout.MambaEnv()...)
 	cmd.Env = append(cmd.Env, "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8")
+	cmd.Env = append(cmd.Env, extra...)
 	cmd.Stdout, cmd.Stderr = w, w
 	p, err := proc.Start(cmd)
 	if err != nil {

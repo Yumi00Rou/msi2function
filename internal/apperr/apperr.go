@@ -21,9 +21,10 @@ type Error struct {
 
 func (e *Error) Error() string {
 	b, _ := json.Marshal(struct {
-		Message string `json:"message"`
-		Detail  string `json:"detail"`
-	}{e.Message, e.Detail})
+		Message   string `json:"message"`
+		MessageEn string `json:"messageEn,omitempty"`
+		Detail    string `json:"detail"`
+	}{e.Message, English(e.Message), e.Detail})
 	return string(b)
 }
 

@@ -179,6 +179,10 @@ a {
   .bar { height: 4px; border-radius: 2px; background: var(--color-hl); overflow: hidden; }
   .bar > i { display: block; height: 100%; background: var(--color-run); transition: width 0.3s ease; }
   .bar.cached > i { background: var(--color-dis); }
+  /* fraction < 0 from Go = progress unknown (micromamba create, R build) */
+  .bar.ind > i { width: 30% !important; animation: barind 1.4s ease-in-out infinite; }
+  @keyframes barind { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+  @media (prefers-reduced-motion: reduce) { .bar.ind > i { animation: none; width: 100% !important; opacity: 0.4; } }
 
   .msg { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 18px 16px; padding: 10px 14px; border-radius: 8px; background: var(--color-soft); font-size: 13px; }
   .alert { display: flex; flex-direction: column; gap: 6px; margin: 0 18px 16px; padding: 14px 16px; border: 1px solid var(--color-err-bd); border-radius: 8px; background: var(--color-err-bg); font-size: 13px; }

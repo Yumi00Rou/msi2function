@@ -1,0 +1,182 @@
+package apperr
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"sync"
+)
+
+// English versions of the user-facing messages. Go code keeps writing the
+// Chinese message; Error() adds "messageEn" so the UI can show the message in
+// the interface language. Keys with fmt verbs (%s %d %q) are templates: the
+// arguments are taken back out of the formatted Chinese message, in order.
+// TestEnglishCoversAllMessages fails when a message in the code is missing here.
+var en = map[string]string{
+	"Shiny 应用 30 秒内没有启动，详见日志。":                     "The Shiny app did not start within 30 seconds. See the log.",
+	"Shiny 应用启动后马上退出了，详见日志。":                       "The Shiny app quit right after starting. See the log.",
+	"Shiny 应用启动失败。":                                "The Shiny app could not start.",
+	"Shiny 应用编号不合法。":                               "Invalid Shiny app id.",
+	"m/z 列表文件读不出来。":                                "The m/z list file could not be read.",
+	"下载的参考资源包不完整，请重新下载。":                           "The downloaded reference pack is incomplete. Download it again.",
+	"像素表 CSV 需要同时提供 m/z 列表，请在第 01 步补上。":            "A pixel CSV needs an m/z list. Add it in step 01.",
+	"分析环境试运行失败，详细原因见安装日志。":                         "The analysis environment failed its trial run. See the install log.",
+	"创建分析环境失败，请检查网络后重试；详细原因见安装日志。":                 "Could not create the analysis environment. Check the network and try again; see the install log.",
+	"删除项目失败，可能有文件正被其他程序占用。":                        "Could not delete the project. Another program may be using its files.",
+	"区域参数格式不对。":                                    "The region parameters are malformed.",
+	"卸载失败，可能有文件正被占用。":                              "Uninstall failed. Some files may be in use.",
+	"参数格式不对。":                                      "The parameters are malformed.",
+	"参照区和对比区不能是同一个区域。":                             "The reference and comparison regions must be different.",
+	"参考资源包的版本号不合法。":                                "The reference pack has an invalid version.",
+	"参考资源包缺少必要的内容。":                                "The reference pack is missing required content.",
+	"参考资源的下载地址还没有配置，请在首选项里填写下载地址或本地文件路径。":          "No reference pack source is set. Choose the .tar.gz file, or enter a download URL in Preferences.",
+	"参考资源里没有正离子资源，第 04 步只能选负离子。":                   "The reference pack has no positive-mode resources, so step 04 can only use negative mode.",
+	"只支持 .imzML（带同名 .ibd）或像素表 .csv。":               "Only .imzML (with a matching .ibd) or a pixel .csv is supported.",
+	"图片读不出来。":                                      "The image could not be read.",
+	"在同一文件夹里没有找到 %s.imzML。":                        "No %s.imzML was found in the same folder.",
+	"复制 m/z 列表失败。":                                 "Could not copy the m/z list.",
+	"复制后的文件大小与原文件不一致，请重试。":                         "The copied file size does not match the original. Try again.",
+	"复制工具文件失败。":                                    "Could not copy the tool files.",
+	"复制数据文件失败。":                                    "Could not copy the data files.",
+	"复制标注文件失败。":                                    "Could not copy the label file.",
+	"安装 Cardinal 失败，请检查网络后重试；详细原因见安装日志。":           "Could not install Cardinal. Check the network and try again; see the install log.",
+	"安装 msidataset R 包失败，详细原因见安装日志。":               "Could not install the msidataset R package. See the install log.",
+	"导入已取消。":                                       "Import cancelled.",
+	"工具包里缺少 R 源码包。":                                "The tool bundle is missing an R source package.",
+	"已有分析任务在运行，请等它结束或先停止。":                         "An analysis is already running. Wait for it to finish or stop it first.",
+	"并行数不能超过 64。":                                  "Workers cannot exceed 64.",
+	"找不到内置的 micromamba，安装包可能不完整。":                  "The bundled micromamba is missing. The app install may be incomplete.",
+	"找不到参考资源包文件。":                                  "The reference pack file was not found.",
+	"找不到可用的本机端口。":                                  "No free local port was found.",
+	"找不到所选文件。":                                     "The selected file was not found.",
+	"找不到这个结果文件。":                                   "This result file was not found.",
+	"找不到这个项目，可能已被删除。":                              "This project was not found. It may have been deleted.",
+	"找不到这次运行的记录。":                                  "The record of this run was not found.",
+	"数据目录必须是不含空格的完整路径。":                            "The data folder must be a full path without spaces.",
+	"无法写入 micromamba 配置。":                          "Could not write the micromamba configuration.",
+	"无法准备示例数据。":                                    "Could not prepare the demo data.",
+	"无法创建临时文件夹。":                                   "Could not create a temporary folder.",
+	"无法创建参考资源文件夹。":                                 "Could not create the reference folder.",
+	"无法创建数据目录。":                                    "Could not create the data folder.",
+	"无法创建项目文件夹，请检查数据目录是否可写。":                       "Could not create the project folder. Check that the data folder is writable.",
+	"无法创建项目的 data 文件夹。":                            "Could not create the project's data folder.",
+	"无法打开文件对话框。":                                   "Could not open the file dialog.",
+	"无法移动参考资源文件。":                                  "Could not move the reference files.",
+	"无法读取所选文件所在的文件夹。":                              "Could not read the folder of the selected file.",
+	"日志读不出来。":                                      "The log could not be read.",
+	"暂不支持此系统：没有这个平台的环境锁定文件。":                       "This system is not supported yet: there is no environment lock file for this platform.",
+	"有任务在运行，结束后才能更改数据目录。":                          "A task is running. Change the data folder after it finishes.",
+	"有分析正在运行，请先停止再卸载。":                             "An analysis is running. Stop it before uninstalling.",
+	"未知工具 %q。":                                     "Unknown tool %q.",
+	"未知步骤 %s。":                                     "Unknown step %s.",
+	"标注文件只有表头，没有像素。":                               "The label file has a header but no pixels.",
+	"标注文件打不开。":                                     "The label file could not be opened.",
+	"标注文件是空的。":                                     "The label file is empty.",
+	"标注文件有 %d 行，但数据有 %d 个像素，两者必须一一对应。":             "The label file has %d rows but the data has %d pixels; they must match one to one.",
+	"标注文件第 %d 行与第 %d 行的坐标重复（x=%d, y=%d）。":          "Label file rows %d and %d have the same coordinates (x=%d, y=%d).",
+	"标注文件第 %d 行没有区域名。":                             "Label file row %d has no region name.",
+	"标注文件第 %d 行的列数不够（需要 x、y、region 三列，用制表符分隔）。":    "Label file row %d has too few columns (needs x, y, region, tab-separated).",
+	"标注文件第 %d 行的坐标不是整数。":                           "Label file row %d has non-integer coordinates.",
+	"标注文件读不出来。":                                    "The label file could not be read.",
+	"标注文件里没有区域 %q。":                                "The label file has no region %q.",
+	"步骤 %s 没有可保存的参数。":                              "Step %s has no parameters to save.",
+	"没有正在进行的安装。":                                   "No installation is in progress.",
+	"没有要运行的步骤。":                                    "There are no steps to run.",
+	"磁盘空间不足：需要约 %s，只剩 %s。":                         "Not enough disk space: about %s needed, %s free.",
+	"示例数据缺失。":                                      "The demo data is missing.",
+	"离子模式只能是负离子或正离子。":                              "Ion mode must be negative or positive.",
+	"第 04 步参数格式不对。":                                "The step 04 parameters are malformed.",
+	"第 04–06 步需要先在工具页安装参考资源。":                      "Steps 04–06 need the reference pack. Install it on the Tools page.",
+	"结果文件不是有效的 JSON。":                              "The result file is not valid JSON.",
+	"结果文件名不合法。":                                    "Invalid result file name.",
+	"结果文件读不出来。":                                    "The result file could not be read.",
+	"结果表读不出来。":                                     "The result table could not be read.",
+	"缺少与 %s.imzML 同名的 .ibd 文件，imzML 数据必须两个文件一起导入。": "The .ibd file matching %s.imzML is missing; imzML data needs both files.",
+	"请先在「工具」页安装 msidataset 参考资源，再运行分析。":            "Install the msidataset reference pack on the Tools page first.",
+	"请先在第 01 步添加数据。":                               "Add data in step 01 first.",
+	"请选择 .imzML 文件。":                               "Choose an .imzML file.",
+	"请选择参照区和对比区。":                                  "Choose the reference and comparison regions.",
+	"请选择文件，而不是文件夹。":                                "Choose a file, not a folder.",
+	"读取文件大小失败。":                                    "Could not read the file size.",
+	"读取标注文件出错。":                                    "Error while reading the label file.",
+	"运行编号不合法。":                                     "Invalid run id.",
+	"运行计划格式不对。":                                    "The run plan is malformed.",
+	"运行记录读不出来。":                                    "The run record could not be read.",
+	"这不是 msidataset 参考资源包。":                        "This is not an msidataset reference pack.",
+	"这个 Shiny 应用还没有安装。":                            "This Shiny app is not installed.",
+	"这个任务已经结束了。":                                   "This task has already finished.",
+	"这个参考资源包不完整（缺少负离子资源），请换一个完整的包。":                "This reference pack is incomplete (no negative-mode resources). Use a complete pack.",
+	"这个工具正在安装。":                                    "This tool is being installed.",
+	"这个工具正在安装，请先取消。":                               "This tool is being installed. Cancel it first.",
+	"这个项目有分析正在运行，请先停止。":                            "An analysis is running in this project. Stop it first.",
+	"这个项目有分析正在运行，请先停止再改参数。":                        "An analysis is running in this project. Stop it before changing parameters.",
+	"这个项目正在导入数据。":                                  "This project is importing data.",
+	"这个项目正在导入数据，请等导入结束。":                           "This project is importing data. Wait for the import to finish.",
+	"项目名称不能为空。":                                    "The project name cannot be empty.",
+	"项目文件保存失败。":                                    "Could not save the project file.",
+	"项目文件夹读不出来。":                                   "The project folder could not be read.",
+	"项目文件读不出来，可能已损坏。":                              "The project file could not be read. It may be damaged.",
+	"项目编号不合法。":                                     "Invalid project id.",
+	"需要先安装 Xcode 命令行工具：打开「终端」运行 xcode-select --install，装好后再点安装。": "Install the Xcode Command Line Tools first: open Terminal, run xcode-select --install, then click Install again.",
+	"首选项保存失败。":                  "Could not save the preferences.",
+	"参考资源下载失败，请检查网络后重试。":        "The reference pack download failed. Check the network and try again.",
+	"参考资源包解压失败，文件可能已损坏。":        "The reference pack could not be extracted. The file may be damaged.",
+	"参考资源校验失败。":                 "The reference pack failed verification.",
+	"参考资源校验失败：有文件与清单不一致，请重新下载。": "The reference pack failed verification: some files do not match the manifest. Download it again.",
+}
+
+type tmpl struct {
+	re *regexp.Regexp
+	en string
+}
+
+var (
+	tmplOnce sync.Once
+	tmpls    []tmpl
+	verbRe   = regexp.MustCompile(`%[sdq]`)
+)
+
+func buildTemplates() {
+	for zh, e := range en {
+		if !verbRe.MatchString(zh) {
+			continue
+		}
+		parts := verbRe.Split(zh, -1)
+		verbs := verbRe.FindAllString(zh, -1)
+		var b strings.Builder
+		b.WriteString("^")
+		for i, p := range parts {
+			b.WriteString(regexp.QuoteMeta(p))
+			if i < len(verbs) {
+				switch verbs[i] {
+				case "%d":
+					b.WriteString(`(-?\d+)`)
+				case "%q":
+					b.WriteString(`("(?:[^"\\]|\\.)*")`)
+				default:
+					b.WriteString(`(.*?)`)
+				}
+			}
+		}
+		b.WriteString("$")
+		tmpls = append(tmpls, tmpl{regexp.MustCompile(b.String()), verbRe.ReplaceAllString(e, "%s")})
+	}
+}
+
+// English returns the English version of a Chinese message, or "" if unknown.
+func English(msg string) string {
+	if e, ok := en[msg]; ok {
+		return e
+	}
+	tmplOnce.Do(buildTemplates)
+	for _, t := range tmpls {
+		if m := t.re.FindStringSubmatch(msg); m != nil {
+			args := make([]any, len(m)-1)
+			for i, s := range m[1:] {
+				args[i] = s
+			}
+			return fmt.Sprintf(t.en, args...)
+		}
+	}
+	return ""
+}

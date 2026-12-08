@@ -47,7 +47,8 @@ const en = {
   ntOff: 'This step is not in the run plan.', ntWait: 'Waits for step {n} to finish.', ntInsufficient: 'Finished, but no features were left for the next step ({r}). Try other regions or a different ion mode.',
   ntFailed: '{n} could not finish.', ntFailedD: 'msidataset stopped with an error. The log below shows its last message.', ntStopped: 'Stopped before finishing. Run the step again to continue.',
   ntTool: 'The msidataset analysis environment is not installed.', needRef: 'Reference resources needed',
-  needRefD: 'Install the msidataset reference resources (spectral libraries, vector library and pathway files) before running any step. Installing them later would invalidate earlier results. Install once; later runs reuse them.',
+  needRefD: 'Steps 04–06 need the msidataset reference resources (spectral libraries, vector library and pathway files). Steps 01–03 run without them. Choose the msidataset-reference-*.tar.gz file once; later runs reuse it. The first step-04 run after installing recomputes 01–03 in the background.',
+  cancelled: 'cancelled', cRows: 'Rows', autoId: '<created automatically>', refSource: 'Reference pack', refSourceHint: 'Local msidataset-reference-*.tar.gz or an https:// download URL. Used by Tools → Install.', chooseFile: 'Choose file…', computing: 'Calculating…', notSet: 'Not set',
   installRef: 'Install reference resources', installing: 'Installing', openTools: 'Open Tools',
   ntNeedLabels: 'Import a region label file to continue.', sameRegion: 'Pick two different regions.', ntRegions: 'Comparing {b} with {a}.',
   staleWarn: 'Regions or ion mode changed, so steps 01–06 are now stale. Rerun from step 01.', rerunFrom01: 'Run all from step 01',
@@ -88,7 +89,7 @@ const en = {
   usedBy: 'Used by', kAnalysis: 'Analysis environment', kRef: 'Reference resources', kShiny: 'Shiny app', resources: 'Resources',
   resNeg: 'negative', resPos: 'positive', wf0106: 'Workflow · 01–06', wf0406: 'Workflow · 04–06', disk: 'Disk use', toolsAndEnvs: 'Tools and environments',
   phase_download: 'Downloading', phase_extract: 'Extracting', phase_verify: 'Verifying', phase_trial: 'Test run',
-  aboutTool: '[PLACEHOLDER] One line from tool.yaml.', checkUpdates: 'Check for updates', noToolsMatch: 'No tools in this view.',
+  aboutTool_msi: 'R 4.5 with Cardinal and the patched msidataset package. Runs every analysis step on this computer.', aboutTool_ref: 'Spectral libraries, the HMDB vector library and pathway files. Steps 04–06 need it.', aboutTool_shiny: 'A lab Shiny app that runs locally in this window.', checkUpdates: 'Check for updates', noToolsMatch: 'No tools in this view.',
   uninstallQ: 'Uninstall {n}?', unA: 'The tool and its environment are removed', unB: 'Projects, runs and results are kept',
   unC: 'Steps that use this tool wait until it is installed again',
   // shiny

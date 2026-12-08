@@ -169,6 +169,13 @@ export interface Settings {
   restoreLast: boolean;
   /** Appearance: follow the OS, or force light / dark. Missing = 'system'. */
   theme?: Theme;
+  /** Reference pack source: https URL or local path of msidataset-reference-<ver>.tar.gz. */
+  referenceSource?: string;
+}
+
+export interface DiskUsage {
+  tools: number;
+  projects: number;
 }
 
 export type Theme = 'system' | 'light' | 'dark';
@@ -255,6 +262,9 @@ export interface Backend {
   InstallTool(id: ToolId): Promise<void>;
   UninstallTool(id: ToolId): Promise<void>;
   CancelToolJob(id: ToolId): Promise<void>;
+  /** Native picker for a local reference pack; stores it as settings.referenceSource. "" = cancelled. */
+  ChooseReferencePack(): Promise<string>;
+  DiskUsage(): Promise<DiskUsage>;
   LaunchShiny(id: ToolId): Promise<string>;
   StopShiny(): Promise<void>;
   ListRuns(projectId: string): Promise<RunRecord[]>;

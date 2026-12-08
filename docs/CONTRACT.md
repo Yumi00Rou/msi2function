@@ -157,7 +157,7 @@ s3–s5 差异特征为 0 时退出码仍是 0，manifest 里 `counts.de_feature
 3. 新增 `CancelImport(projectId)`；菜单事件 `menu:new-project`、`menu:add-data`、`menu:preferences`、`menu:help`（前端尚未监听）。
 4. `ListRuns` 返回 RunRecord 数组；`GetRunLog` 返回 `string[]`。
 5. 目录补充：`runs/<id>/run.json`、工具与参考资源各自的 `installed.json`、参考资源根 `reference/<ver>/msidataset-reference-<ver>/`，通路文件位于 `pathways/hmdb_pathways.tsv`、`pathways/hmdb_reactome.tsv`。
-6. **已定（2026-12-03，用户）**：参考资源必须先装好才能运行任何步骤（含 s1）。界面在未安装时禁止运行并给出安装按钮；Go 端 `RunSteps` 同样拒绝。这样 pipeline 配置从第一次运行起就包含 `vector_library` 和 `evidence`，不会因后装参考资源让 s1–s3 检查点失效。
+6. **修订（2026-12-08，Mac 实测后）**：只有 s4–s6 需要参考资源，s1–s3 不装也能跑；「全部运行」在未安装时只跑 s1–s3。Go 端 `RunSteps` 只在请求里含 s4–s6 时拒绝。代价：装好参考资源后 pipeline 配置多了 `vector_library` 和 `evidence`，配置哈希变化，第一次跑 s4 时 run_pipeline 会在后台重算 s1–s3 的检查点（示例数据约多 1 分钟）；界面上 s1–s3 仍显示完成。（原 2026-12-03 的"先装参考资源才能跑任何步骤"作废：新用户第一步就被卡住。）
 7. Settings 增加 `referenceSource`（下载地址确定前使用）。
 8. `RunSteps` 会自动把上游未完成的步骤排进队列。
 9. `ListRuns("")` 表示全部项目的运行记录（新到旧）。（2026-12-03 已实现）
@@ -166,3 +166,8 @@ s3–s5 差异特征为 0 时退出码仍是 0，manifest 里 `counts.de_feature
 12. 各步新增输出 `viz.json`（manifest 里 kind 为 `"viz"`），供「图表」标签画空间图。图像为按像素网格行优先排列的 uint8，base64 编码；0 表示没有像素，1–255 为按该图 99 分位数缩放的强度。各步内容：s1 为 `tic`、`spectrum`（前 3000 个特征的平均强度）和 `images`（平均强度前 30）；s2 为 `regions`（区域编码加图例）；s3 为 `images`（每个方向显著性前 8）；s6 为 `modules`（每个模块的平均空间图）。离子强度先按 TIC 归一化。旧的运行没有这个文件，界面会提示重新运行。（2026-12-08 已实现）
 13. 新增 Go 绑定 `CreateDemoProject()`：用 App 内置的负离子示例数据建一个参数已填好的项目，数据来自 `tools/msidataset/demo_negative/`。（2026-12-08 已实现）
 14. 结果表只有表头时，Go 也发送 `rows: []`；前端加了错误边界，单个视图出错不再白屏。（2026-12-08 已实现）
+15. 项目视图（`ListProjects` / `GetProject` 等的返回值）总是带 `params.s2`（新项目为 `{reference:"", comparison:"", exclude:[]}`）和 `params.s4`；project.json 里仍可以没有 s2。导入区域标注后，如果还没选区域，Go 自动选像素最多的两个区域（大的为参照），名为 VESSEL / background 等的区域放进 exclude。前端 `api.ts` 也会补齐缺失的参数对象。（2026-12-08，修复新项目打开「流程」页崩溃）
+16. 错误 JSON 增加 `messageEn`：`{message, messageEn, detail}`。英文表在 `internal/apperr/en.go`，`TestEnglishCoversAllMessages` 保证代码里每条消息都有英文。前端按界面语言选择；tool:done 的 `error` 也按此解析，不再直接显示 JSON。（2026-12-08）
+17. 新增 Go 绑定 `ChooseReferencePack()`（选本地 .tar.gz，存进 `settings.referenceSource`，取消返回 ""）和 `DiskUsage()`（`{tools, projects}` 字节数）。下载地址未配置时，「安装参考资源」先弹出文件选择框。首选项「数据与存储」可填写或选择参考资源包。（2026-12-08）
+18. macOS 上安装分析环境前先检查 Xcode 命令行工具（`xcrun --show-sdk-path`），并把 `SDKROOT` 传给 Cardinal 和 R 包的源码编译。（2026-12-08）
+19. `.gitattributes` 规定 csv/tsv/R/yml 一律 LF。内置示例数据和仓库里的文件在各平台逐字节一致。（2026-12-08）
