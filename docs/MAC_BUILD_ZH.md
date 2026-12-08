@@ -35,13 +35,13 @@ DMG 在该次运行页面底部的 Artifacts 里下载（`MSI2Function-macos-dmg
 
 1. 打开 DMG，把 MSI2Function 拖进「应用程序」。
 2. 在「工具」页安装 **msidataset 分析环境**。安装要联网下载 R 和相关包（约 1–2 GB，几分钟到十几分钟），用的是打包进 App 的锁文件。
-3. 在「工具」页安装 **参考资源包**：选择 `msidataset-reference-2026.12.1.tar.gz`（1.63 GB）。下载地址还没定，暂时从服务器拷贝，见 `REFERENCE_PACK_ZH.md`。
+3. 在「首选项 → 数据与存储」填写 Hugging Face token，再到「工具」页安装 **参考资源包**（从 Hugging Face 下载 1.63 GB）；也可以选择本地的 `msidataset-reference-2026.12.1.tar.gz`。
 4. 主页点「载入示例数据」，再点「全部运行」。
 
 ## 4. 目前的限制
 
 - 锁文件只有 Apple 芯片（osx-arm64）版本。Intel Mac 能打开 App，但装分析环境会失败。要支持 Intel，需在工作流里加一个 `macos-13` 任务生成 `conda-osx-64.lock`。
-- 参考资源包的下载地址还没确定（指南 §7.5），Mac 用户要手动拿到文件。
+- 参考资源包放在私有 Hugging Face 数据集 `NanyangTechnologicalUniversity/msi2function`（2026-12-08 上传）。App 默认从那里下载，需要用户在首选项里填写有读权限的 token；也可以选择本地文件。
 - 锁文件现在每次构建都重新求解。等第一次构建成功、版本确认无误后，应把锁文件提交进仓库，并把版本号写回 `environment.yml`，之后改成只用提交的锁文件（指南 §7.2）。
 - **Cardinal（M0 结论，2026-12-08）**：bioconda 没有 osx-arm64 版的 CardinalIO，所以 Cardinal 改为在环境建好后从 Bioconductor 源码编译（`tools/msidataset/install_cardinal.R`，CI 和 App 的安装步骤都用它）。conda 的 R 缺少 CC17 设置，脚本会临时补上；locfit 直接从 conda-forge 装。CI 已验证：环境求解、Cardinal 编译、补丁版 msidataset 安装、示例数据第 01–03 步都在 Apple 芯片上通过。代价是用户第一次安装分析环境会多花几分钟编译。
 - 第一个成功的 DMG：构建 47992863896（2026-12-08），约 28 MB，未正式签名。

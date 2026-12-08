@@ -72,7 +72,7 @@ const normResult = <T,>(v: T): T => (Array.isArray(v) ? (v.map(normProject) as T
 
 const METHODS = [
   'ListProjects', 'GetProject', 'CreateProject', 'CreateDemoProject', 'RenameProject', 'DeleteProject', 'AddData', 'ImportLabels',
-  'SaveParams', 'RunSteps', 'StopRun', 'ListTools', 'InstallTool', 'UninstallTool', 'CancelToolJob', 'ChooseReferencePack', 'DiskUsage', 'LaunchShiny',
+  'SaveParams', 'RunSteps', 'StopRun', 'ListTools', 'InstallTool', 'UninstallTool', 'CancelToolJob', 'ChooseReferencePack', 'DiskUsage', 'HFTokenStatus', 'SaveHFToken', 'LaunchShiny',
   'StopShiny', 'ListRuns', 'GetRunLog', 'GetResult', 'GetSettings', 'SaveSettings', 'Env',
 ] as const satisfies readonly (keyof Backend)[];
 

@@ -7,6 +7,7 @@ import {
   STEP_STAGES,
   type ApiError,
   type Backend,
+  type HFTokenInfo,
   type EventMap,
   type EventName,
   type ParamStep,
@@ -234,6 +235,7 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
   }
 
   // ---- Backend -------------------------------------------------------------
+  let hf: HFTokenInfo = { set: false, source: '', hint: '' };
   return {
     on(name, cb) {
       const set = listeners.get(name) ?? new Set();
@@ -376,6 +378,16 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
     ChooseReferencePack: () => {
       settings = { ...settings, referenceSource: '/Users/demo/Downloads/msidataset-reference-2026.12.1.tar.gz' };
       return later(settings.referenceSource!, 200);
+    },
+    HFTokenStatus: () => later({ ...hf }),
+    SaveHFToken: (token) => {
+      if (!token.trim()) {
+        hf = { set: false, source: '', hint: '' };
+        return later({ ...hf });
+      }
+      if (!token.startsWith('hf_')) return fail(err('Hugging Face rejected this token. Check that it was copied in full and has not been deleted.', 'mock: 401'));
+      hf = { set: true, source: 'app', hint: `…${token.slice(-4)}` };
+      return later({ ...hf, user: 'mock-user' }, 400);
     },
     DiskUsage: () => later({ tools: tools.reduce((a, t) => a + (t.bytes ?? 0), 0), projects: 2_480_000_000 }, 150),
     CancelToolJob: (id) => {

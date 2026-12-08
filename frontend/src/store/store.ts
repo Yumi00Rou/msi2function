@@ -7,6 +7,7 @@ import {
   STEP_IDS,
   type ApiError,
   type Env,
+  type HFTokenInfo,
   type Project,
   type ProjectParams,
   type ResultPayload,
@@ -21,6 +22,16 @@ import {
 } from '../api/types';
 import { translator, type Lang, type T } from '../i18n';
 
+/** Only Hugging Face URLs get the token (mirrors Go hftoken.IsHFURL). */
+export function isHFURL(u: string): boolean {
+  try {
+    const h = new URL(u);
+    return h.protocol === 'https:' && (h.hostname === 'huggingface.co' || h.hostname === 'hf.co' || h.hostname.endsWith('.huggingface.co'));
+  } catch {
+    return false;
+  }
+}
+
 export type PageId = 'home' | 'projects' | 'workflow' | 'tools' | 'runs' | 'shiny' | 'about' | 'help';
 export const PAGES: PageId[] = ['home', 'projects', 'workflow', 'tools', 'runs', 'shiny', 'about', 'help'];
 
@@ -30,7 +41,7 @@ export type Dialog =
   | { kind: 'rename'; id: string }
   | { kind: 'delete'; id: string }
   | { kind: 'uninstall'; toolId: ToolId }
-  | { kind: 'prefs' };
+  | { kind: 'prefs'; tab?: 'general' | 'data' };
 
 export interface Job {
   jobId: string;
@@ -89,6 +100,8 @@ export interface AppState {
   helpTopic: string;
   projPick: string | null;
   demoBusy: boolean;
+  /** Hugging Face token state (null until loaded). */
+  hfToken: HFTokenInfo | null;
 }
 
 export const LOG_LIMIT = 2000;
@@ -137,6 +150,7 @@ export class AppStore {
     helpTopic: 'start',
     projPick: null,
     demoBusy: false,
+    hfToken: null,
   };
 
   private listeners = new Set<() => void>();
@@ -180,6 +194,7 @@ export class AppStore {
       const lang = (q.get('lang') as Lang) || settings.lang || 'zh';
       const currentId = q.get('project') ?? projects[0]?.id ?? null;
       this.set({ env, settings, lang, projects, tools, runs, currentId, booted: true });
+      void this.refreshHFToken();
       this.applyTheme((q.get('theme') as Theme) || settings.theme || 'system');
       document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
       await this.applyDemo(q);
@@ -637,9 +652,20 @@ export class AppStore {
   // ---------------------------------------------------------------- tools
   async installTool(id: ToolId) {
     if (this.state.toolJobs[id]) return;
-    // The reference pack has no download URL yet: ask for the local .tar.gz first.
-    if (id === 'ref' && !this.state.settings.referenceSource) {
-      if (!(await this.chooseReferencePack())) return;
+    if (id === 'ref') {
+      const src = this.state.settings.referenceSource ?? '';
+      if (!src) {
+        // No source at all: ask for the local .tar.gz first.
+        if (!(await this.chooseReferencePack())) return;
+      } else if (isHFURL(src)) {
+        // The default source is the private Hugging Face repo: it needs a token.
+        const hf = this.state.hfToken ?? (await this.refreshHFToken());
+        if (!hf?.set) {
+          const t = this.t;
+          this.toast(t('needHFToken'), { error: true, action: { label: t('openPrefs'), run: () => this.set({ dialog: { kind: 'prefs', tab: 'data' } }) } });
+          return;
+        }
+      }
     }
     this.set((s) => ({ toolJobs: { ...s.toolJobs, [id]: { kind: 'install', phase: 'download', fraction: 0 } } }));
     try {
@@ -647,6 +673,27 @@ export class AppStore {
     } catch (e) {
       this.clearToolJob(id);
       this.fail(e);
+    }
+  }
+  async refreshHFToken(): Promise<HFTokenInfo | null> {
+    try {
+      const hf = await api.HFTokenStatus();
+      this.set({ hfToken: hf });
+      return hf;
+    } catch {
+      return null;
+    }
+  }
+  /** Checks and saves a Hugging Face token ("" removes it). Returns the user name, or null on error. */
+  async saveHFToken(token: string): Promise<string | null> {
+    try {
+      const hf = await api.SaveHFToken(token);
+      this.set({ hfToken: hf });
+      if (token.trim()) this.toast(this.t('hfSaved', { u: hf.user ?? '' }));
+      return hf.user ?? '';
+    } catch (e) {
+      this.fail(e);
+      return null;
     }
   }
   /** Pick a local reference pack file; returns false when cancelled. */

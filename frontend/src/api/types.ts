@@ -173,6 +173,14 @@ export interface Settings {
   referenceSource?: string;
 }
 
+/** Hugging Face token state; the token itself never leaves Go. */
+export interface HFTokenInfo {
+  set: boolean;
+  source: '' | 'app' | 'env' | 'hf-cli';
+  hint: string;
+  user?: string;
+}
+
 export interface DiskUsage {
   tools: number;
   projects: number;
@@ -265,6 +273,9 @@ export interface Backend {
   /** Native picker for a local reference pack; stores it as settings.referenceSource. "" = cancelled. */
   ChooseReferencePack(): Promise<string>;
   DiskUsage(): Promise<DiskUsage>;
+  HFTokenStatus(): Promise<HFTokenInfo>;
+  /** Checks the token with Hugging Face, then saves it ("" removes the saved token). */
+  SaveHFToken(token: string): Promise<HFTokenInfo>;
   LaunchShiny(id: ToolId): Promise<string>;
   StopShiny(): Promise<void>;
   ListRuns(projectId: string): Promise<RunRecord[]>;

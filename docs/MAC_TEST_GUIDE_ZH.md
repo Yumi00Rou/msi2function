@@ -11,7 +11,7 @@
 2. 用负离子示例数据跑完第 01–06 步：内置示例和手动导入的 CSV 各跑一次；
 3. 第 06 步得到约 7 个模块，其中有一个**有机酸模块大多在 medulla 更高**，一个**脂质模块大多在 cortex 更高**。
 
-需要用户配合的只有三件事：GitHub 登录（下载 DMG）、拿到参考资源包文件、在系统弹出的对话框里点按钮（安装 Xcode 命令行工具、选择文件）。界面操作可以用 computer use；文件选择框可以按 ⌘⇧G 输入路径。
+需要用户配合的只有三件事：Hugging Face token（下载 DMG 和参考资源包），或者 GitHub 登录加上参考资源包文件；以及在系统弹出的对话框里点按钮（安装 Xcode 命令行工具、选择文件）。界面操作可以用 computer use；文件选择框可以按 ⌘⇧G 输入路径。
 
 ## 1. 先检查这台 Mac
 
@@ -100,7 +100,12 @@ REF=~/Downloads/msidataset-reference-2026.12.1.tar.gz
 shasum -a 256 "$REF"            # 必须与上面的值一致
 ```
 
-## 4. 第一次启动，并填好参考资源包路径
+## 4. 第一次启动，配置参考资源来源
+
+App 默认从私有 Hugging Face 仓库下载参考资源，需要 token；本地有压缩包时也可以直接选文件。两种方式选一种：
+
+- **从 Hugging Face 下载（推荐）**：用户在 https://huggingface.co/settings/tokens 创建一个 Read token，账号要有 NanyangTechnologicalUniversity/msi2function 的读权限。在「首选项 → 数据与存储 → Hugging Face token」里粘贴，点「保存」，应显示「已保存在 MSI2Function · …xxxx · 用户名」。如果 Mac 上已经运行过 `hf auth login`，App 会直接用那个 token，显示「来自 hf auth login」。这时第 3 节可以跳过。
+- **本地文件**：按下面的说明选第 3 节准备好的文件。
 
 ```bash
 open /Applications/MSI2Function.app
@@ -142,7 +147,7 @@ MAMBA_ROOT_PREFIX=~/MSI2Function/mamba $MM run -p ~/MSI2Function/envs/msidataset
 
 ## 6. 安装参考资源（5–10 分钟）
 
-「工具」页 → **msidataset 参考资源** → 安装。如果第 4 步没设路径，会先弹出文件选择框。安装分三段：解压（约 12 GB）、逐个校验 SHA-256、检查目录结构。
+「工具」页 → **msidataset 参考资源** → 安装。从 Hugging Face 下载时先显示下载进度（1.63 GB），然后：解压（约 12 GB）→ 逐个校验 SHA-256 → 检查目录结构。没有 token 时会提示，并提供「打开首选项」按钮。
 
 **通过标准**：
 

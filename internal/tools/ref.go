@@ -19,6 +19,7 @@ import (
 
 	"msi2function/internal/apperr"
 	"msi2function/internal/fsutil"
+	"msi2function/internal/hftoken"
 	"msi2function/internal/proc"
 )
 
@@ -54,12 +55,27 @@ func (m *Manager) installRef(ctx context.Context, r reporter) (err error) {
 	if strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
 		dlDir := filepath.Join(m.Layout.Reference(), ".download")
 		archive = filepath.Join(dlDir, "reference.tar.gz")
-		if err := download(ctx, src, archive, func(f float64) { r.progress(PhaseDownload, f) }); err != nil {
+		auth := hftoken.AuthHeader(src) // only ever sent to huggingface.co
+		if err := download(ctx, src, archive, auth, func(f float64) { r.progress(PhaseDownload, f) }); err != nil {
 			os.Remove(archive)
+			var hs *httpStatusError
+			if errors.As(err, &hs) && ctx.Err() == nil {
+				switch {
+				case (hs.Code == http.StatusUnauthorized || hs.Code == http.StatusForbidden) && hftoken.IsHFURL(src) && auth == "":
+					return apperr.New("下载参考资源需要 Hugging Face token：请在首选项「数据与存储」里填写，或选择本地文件。", err)
+				case hs.Code == http.StatusUnauthorized || hs.Code == http.StatusForbidden:
+					return apperr.New("Hugging Face 拒绝了下载：这个 token 没有参考资源仓库的读权限，请换一个 token 或联系仓库管理员。", err)
+				case hs.Code == http.StatusNotFound && hftoken.IsHFURL(src) && auth == "":
+					// a private repo answers 404 to anonymous requests
+					return apperr.New("下载参考资源需要 Hugging Face token：请在首选项「数据与存储」里填写，或选择本地文件。", err)
+				case hs.Code == http.StatusNotFound:
+					return apperr.New("下载地址上没有这个参考资源包，请检查首选项里的地址。", err)
+				}
+			}
 			return wrapCtx(ctx, "参考资源下载失败，请检查网络后重试。", err)
 		}
 		defer os.RemoveAll(dlDir)
-		if want, err := fetchSHA256(ctx, src+".sha256"); err == nil && want != "" {
+		if want, err := fetchSHA256(ctx, src+".sha256", auth); err == nil && want != "" {
 			got, err := fileSHA256(ctx, archive, nil)
 			if err != nil {
 				return wrapCtx(ctx, "参考资源校验失败。", err)
@@ -182,7 +198,18 @@ func ratelimit(fn func(float64)) func(float64) {
 	}
 }
 
-func download(ctx context.Context, url, dst string, progress func(float64)) error {
+// httpStatusError is a non-200 answer from the download server.
+type httpStatusError struct {
+	URL  string
+	Code int
+	Text string
+}
+
+func (e *httpStatusError) Error() string { return fmt.Sprintf("GET %s: %s", e.URL, e.Text) }
+
+// download fetches url into dst. auth ("Bearer …" or "") is set on the first
+// request only; http.Client drops it on redirects to another domain.
+func download(ctx context.Context, url, dst, auth string, progress func(float64)) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -190,13 +217,16 @@ func download(ctx context.Context, url, dst string, progress func(float64)) erro
 	if err != nil {
 		return err
 	}
+	if auth != "" {
+		req.Header.Set("Authorization", auth)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("GET %s: %s", url, resp.Status)
+		return &httpStatusError{URL: url, Code: resp.StatusCode, Text: resp.Status}
 	}
 	f, err := os.Create(dst)
 	if err != nil {
@@ -223,10 +253,13 @@ func download(ctx context.Context, url, dst string, progress func(float64)) erro
 }
 
 // fetchSHA256 reads "<hex>  <file>" from url (the pack script writes it).
-func fetchSHA256(ctx context.Context, url string) (string, error) {
+func fetchSHA256(ctx context.Context, url, auth string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
+	}
+	if auth != "" {
+		req.Header.Set("Authorization", auth)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

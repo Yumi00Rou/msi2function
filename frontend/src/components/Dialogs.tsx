@@ -123,7 +123,16 @@ function UninstallDialog({ toolId }: { toolId: Parameters<typeof store.uninstall
 
 function PrefsDialog() {
   const { s, t } = useApp();
-  const [tab, setTab] = useState<'general' | 'data'>('general');
+  const [tab, setTab] = useState<'general' | 'data'>(s.dialog?.kind === 'prefs' && s.dialog.tab ? s.dialog.tab : 'general');
+  const [tok, setTok] = useState('');
+  const [tokBusy, setTokBusy] = useState(false);
+  const hf = s.hfToken;
+  const saveTok = async (v: string) => {
+    setTokBusy(true);
+    const user = await store.saveHFToken(v);
+    setTokBusy(false);
+    if (user !== null) setTok('');
+  };
   const st = s.settings;
   const save = (patch: Partial<typeof st>) => void store.saveSettings({ ...st, ...patch });
   const [usage, setUsage] = useState<DiskUsage | null>(null);
@@ -181,6 +190,15 @@ function PrefsDialog() {
                   <button className="btn" onClick={() => void store.chooseReferencePack()}>{t('chooseFile')}</button>
                 </span>
                 <span className="mut" style={{ fontSize: 12 }}>{t('refSourceHint')}</span>
+              </div>
+              <div className="fl"><span>{t('hfToken')}</span>
+                <span className="mut" style={{ fontSize: 12.5 }}>{hf?.set ? `${t(`hfFrom_${hf.source || 'app'}` as 'hfFrom_app')} · ${hf.hint}${hf.user ? ` · ${hf.user}` : ''}` : t('hfNone')}</span>
+                <span className="flex gap-1.5">
+                  <input className="fld" type="password" autoComplete="off" spellCheck={false} value={tok} placeholder="hf_…" onChange={(e) => setTok(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && tok.trim() && void saveTok(tok)} />
+                  <button className="btn" disabled={!tok.trim() || tokBusy} onClick={() => void saveTok(tok)}>{tokBusy ? t('checking') : t('save')}</button>
+                  {hf?.set && hf.source === 'app' && <button className="btn q" disabled={tokBusy} onClick={() => void saveTok('')}>{t('remove')}</button>}
+                </span>
+                <span className="mut" style={{ fontSize: 12 }}>{t('hfTokenHint')}</span>
               </div>
               <Kv k={t('toolsAndEnvs')}>{usage ? fmtBytes(usage.tools) : t('computing')}</Kv>
               <Kv k={t('projects')}>{usage ? fmtBytes(usage.projects) : t('computing')}</Kv>

@@ -29,9 +29,10 @@ type Settings struct {
 	ReferenceSource string `json:"referenceSource"`
 }
 
-// DefaultReferenceSource is empty until the reference pack has a home
-// (GitHub Releases or the school drive). TODO(release).
-const DefaultReferenceSource = ""
+// DefaultReferenceSource is the private Hugging Face dataset repo
+// (uploaded 2026-12-08). Downloading needs a token with read access
+// (internal/hftoken); without one the user picks a local file.
+const DefaultReferenceSource = "https://huggingface.co/datasets/NanyangTechnologicalUniversity/msi2function/resolve/main/reference/msidataset-reference-2026.12.1.tar.gz"
 
 // Defaults returns the settings used when no file exists.
 func Defaults() Settings {

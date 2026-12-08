@@ -41,6 +41,7 @@ const zh: Dict = {
   ntFailed: '{n} 未能完成。', ntFailedD: 'msidataset 因错误停止，下方日志里有它的最后一条信息。', ntStopped: '运行中途停止。重新运行此步即可继续。',
   ntTool: 'msidataset 分析环境还没有安装。', needRef: '需要参考资源',
   needRefD: '第 04–06 步需要 msidataset 参考资源（谱库、向量库和通路文件），第 01–03 步不需要。选择一次 msidataset-reference-*.tar.gz 文件即可，之后的运行会直接使用。装好后第一次运行第 04 步时，会在后台重算 01–03。',
+  needHFToken: '从 Hugging Face 下载参考资源需要有该仓库权限的 token。请在首选项「数据与存储」里填写，或在那里选择本地文件。', openPrefs: '打开首选项', hfToken: 'Hugging Face token', hfTokenHint: '在 huggingface.co/settings/tokens 创建的读取 token，需要能访问 NanyangTechnologicalUniversity/msi2function 仓库。只保存在本机，只发送给 huggingface.co。', hfSaved: 'token 已保存（Hugging Face 用户 {u}）。', hfFrom_app: '已保存在 MSI2Function', hfFrom_env: '来自环境变量 HF_TOKEN', 'hfFrom_hf-cli': '来自 hf auth login', hfNone: '未设置', save: '保存', remove: '移除', checking: '验证中…',
   cancelled: '已取消', cRows: '行数', autoId: '<创建时自动生成>', refSource: '参考资源包', refSourceHint: '本地的 msidataset-reference-*.tar.gz，或 https:// 下载地址。「工具」页安装时使用。', chooseFile: '选择文件…', computing: '计算中…', notSet: '未设置',
   installRef: '安装参考资源', installing: '安装中', openTools: '打开工具',
   ntNeedLabels: '先导入区域标注文件。', sameRegion: '请选两个不同的区域。', ntRegions: '对比 {b} 与 {a}。',

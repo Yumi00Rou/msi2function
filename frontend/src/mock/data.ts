@@ -144,8 +144,11 @@ export function mockRuns(): RunRecord[] {
 }
 
 export function mockSettings(): Settings {
-  return { lang: 'zh', dataRoot: 'C:\\MSI2Function', workers: 4, advanced: false, notify: true, restoreLast: true, theme: 'system' };
+  return { lang: 'zh', dataRoot: 'C:\\MSI2Function', workers: 4, advanced: false, notify: true, restoreLast: true, theme: 'system', referenceSource: HF_REF_URL };
 }
+
+/** Same default as Go settings.DefaultReferenceSource. */
+export const HF_REF_URL = 'https://huggingface.co/datasets/NanyangTechnologicalUniversity/msi2function/resolve/main/reference/msidataset-reference-2026.12.1.tar.gz';
 
 export function mockEnv(): Env {
   return { platform: 'windows', version: '0.1.0-preview', dataRoot: 'C:\\MSI2Function', memoryBytes: 32 * 1024 ** 3 };

@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 	"msi2function/internal/apperr"
 	"msi2function/internal/events"
 	"msi2function/internal/fsutil"
+	"msi2function/internal/hftoken"
 	"msi2function/internal/importer"
 	"msi2function/internal/paths"
 	"msi2function/internal/proc"
@@ -571,6 +573,46 @@ func (a *App) SaveSettings(s settings.Settings) (settings.Settings, error) {
 		wruntime.MenuUpdateApplicationMenu(a.ctx)
 	}
 	return s, nil
+}
+
+// HFTokenInfo is the Hugging Face token state shown in Preferences. The
+// token itself never leaves Go.
+type HFTokenInfo struct {
+	hftoken.Status
+	User string `json:"user,omitempty"`
+}
+
+// HFTokenStatus reports whether a token is available and where it came from.
+func (a *App) HFTokenStatus() HFTokenInfo { return HFTokenInfo{Status: hftoken.CurrentStatus()} }
+
+// SaveHFToken checks token with Hugging Face, then stores it for
+// MSI2Function (0600 file next to settings.json). "" removes the saved token.
+func (a *App) SaveHFToken(token string) (HFTokenInfo, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		if err := hftoken.Save(""); err != nil {
+			return a.HFTokenStatus(), apperr.New("首选项保存失败。", err)
+		}
+		return a.HFTokenStatus(), nil
+	}
+	user, err := hftoken.Whoami(a.ctxOrBackground(), token)
+	if errors.Is(err, hftoken.ErrInvalid) {
+		return a.HFTokenStatus(), apperr.New("Hugging Face 不认这个 token，请检查是否复制完整、是否已被删除。", err)
+	}
+	if err != nil {
+		return a.HFTokenStatus(), apperr.New("连不上 Hugging Face，无法验证 token，请检查网络后重试。", err)
+	}
+	if err := hftoken.Save(token); err != nil {
+		return a.HFTokenStatus(), apperr.New("首选项保存失败。", err)
+	}
+	return HFTokenInfo{Status: hftoken.CurrentStatus(), User: user}, nil
+}
+
+func (a *App) ctxOrBackground() context.Context {
+	if a.ctx != nil {
+		return a.ctx
+	}
+	return context.Background()
 }
 
 // DiskUsage is shown in Preferences → Data and storage.
