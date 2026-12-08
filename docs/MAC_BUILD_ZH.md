@@ -8,8 +8,8 @@ Mac 版只能在 macOS 上编译：Wails 需要 Xcode 的 Cocoa 和 WebKit。Win
 
 | 任务 | 机器 | 做什么 |
 |---|---|---|
-| env-lock | macos-14（Apple 芯片） | 按 `tools/msidataset/environment.yml` 为 osx-arm64 求解并建环境，也就是 M0 的 dry-run；导出锁文件 `conda-osx-arm64.lock`；装入补丁版 massdataset / msidataset；用示例数据跑第 01–03 步做冒烟测试 |
-| app | macos-14 | Go 测试；编译通用版 .app（Apple 芯片和 Intel 都能启动）；把 micromamba、`tools/msidataset` 和锁文件放进 `Contents/Resources`；签名；生成 DMG；上传为构建产物 |
+| env-lock | macos-15（Apple 芯片） | 按 `tools/msidataset/environment.yml` 为 osx-arm64 求解并建环境，也就是 M0 的 dry-run；导出锁文件 `conda-osx-arm64.lock`；装入补丁版 massdataset / msidataset；用示例数据跑第 01–03 步做冒烟测试 |
+| app | macos-15 | Go 测试；编译通用版 .app（Apple 芯片和 Intel 都能启动）；把 micromamba、`tools/msidataset` 和锁文件放进 `Contents/Resources`；签名；生成 DMG；上传为构建产物 |
 
 DMG 在该次运行页面底部的 Artifacts 里下载（`MSI2Function-macos-dmg`），保留 30 天。
 
