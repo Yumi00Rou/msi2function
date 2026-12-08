@@ -3,7 +3,7 @@ import type { Dict } from './en';
 const zh: Dict = {
   appName: 'MSI2Function',
   project: '项目', switchProject: '切换项目', search: '搜索或运行命令', close: '关闭', dismiss: '关闭',
-  home: '主页', projects: '项目', curProj: '当前项目', workflow: '流程', tools: '工具', runs: '运行记录',
+  home: '概览', projects: '项目', curProj: '当前项目', workflow: '流程', tools: '工具', runs: '运行记录',
   labTools: '实验室工具', shiny: 'Shiny 应用', about: '介绍', help: '帮助', prefs: '首选项',
   ready: '就绪', local: '本地运行 · 数据不上传', stepRunning: '{n} 运行中', noProject: '未打开项目',
   allProjects: '全部项目', current: '当前', mockBadge: '假数据',
@@ -117,6 +117,7 @@ const zh: Dict = {
   toRenamed: '项目已重命名', toInstalled: '{n} 已安装并通过测试', toRemoved: '{n} 已卸载', toToolFail: '{n}：{e}', toCopied: '已复制',
   toLabels: '已导入 {f}，共 {n} 个区域', toSaved: '已保存', toRevealed: '已在文件管理器中显示', toBrowser: '已在浏览器中打开', toUpToDate: '已检查更新',
   toReset: '参数已恢复默认值', regionsChanged: '对比区域已修改，第 01–06 步已过期。', ionChanged: '离子模式已修改，第 01–06 步已过期。',
+  wsLabel: '工作区', workspace: '工作区', onComputer: '在本机运行', localWs: '本地工作区', appearance: '外观', analysisEnv: '分析环境', ebHome: 'MSI2Function 工作区', ebProjects: '本地工作区', ebWorkflow: '引导式分析', ebTools: '工具与资源', ebRuns: '运行历史', ebShiny: '实验室应用', ebAbout: '关于', ebHelp: '帮助', homeH1: '从质谱成像到代谢功能。', homeLead: '本地分析，按区域注释，每一步都可复现。', homeAboutT: '质谱成像功能注释的一站式工作台', homeAboutD: 'MSI2Function 读入质谱成像数据（imzML 或像素表）和区域标注，找出两个区域之间的差异特征，与谱库匹配，给出候选代谢物排序，再把它们归成带通路证据的功能模块。全部在这台电脑上运行，每次运行的参数和结果都会保存。', cardWfT: '跟着流程分析', cardWfD: '六个相互衔接的步骤，从导入数据一直到功能模块与证据。用你自己的成像数据新建项目即可开始。', cardWfFoot: '6 个步骤 · 从 imzML 到通路', cardWfGo: '新建项目', cardDemoT: '先用示例数据试一试', cardDemoD: '模拟的负离子肾脏切片，区域和参数都已填好，几分钟就能跑完全部六步。', cardDemoFoot: '负离子 · 皮质对比髓质', cardDemoGo: '载入示例数据', guideEb: '快速上手', guideT: '四步得到第一个结果', g1T: '安装分析环境', g1D: 'R、Cardinal 和 msidataset，在「工具」页安装一次即可，约 10–25 分钟。', g2T: '安装参考资源', g2D: '第 04–06 步用到的谱库和通路文件。可以用 token 从 Hugging Face 下载，也可以选择本地文件。', g3T: '新建项目并导入数据', g3D: '添加 .imzML + .ibd，或像素表 CSV 加 m/z 列表，再导入区域标注（x、y、region）。', g4T: '运行并查看结果', g4D: '点「全部运行」，然后打开「模块与证据」：每个模块都有一句功能概括、空间分布图和相关通路。', gDone: '已完成', gOpenTools: '打开工具页', gNewProject: '新建项目', gOpenWorkflow: '打开流程', pipeEb: '分析流程', pipeT: '六个步骤', pipeNote: '第 04–06 步需要参考资源。', resEb: '资源', resT: '帮助与关于', resHelpD: '每一步做什么、结果怎么看、快捷键和常见问题。', resLabD: '新加坡南洋理工大学 Shen Lab：MSI2Function 背后的团队与研究。', resGuideD: '在新电脑上安装、配置并跑通示例数据。', readMore: '打开', noRecent: '还没有项目。新建一个，或先载入示例数据。', toolsH1: '工具与资源', poweredBy: '基于 {x}', tagsMsi: 'R 4.5|Cardinal|msidataset', tagsRef: '谱库|HMDB 向量库|通路', tagsShiny: 'Shiny|本地运行', diskUse: '磁盘占用', dblClickOpen: '双击项目即可打开。删除项目会同时删除它的文件夹。', searchProjects: '按项目名称搜索', recentlyOpened: '最近打开',
   gGo: '转到', gProject: '项目', gApp: 'MSI2Function', palNone: '没有匹配的命令。', openProj: '打开 {n}',
 };
 

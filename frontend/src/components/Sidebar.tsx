@@ -1,73 +1,101 @@
+import { Activity, CircleHelp, Clock3, FlaskConical, Folder, FolderOpen, Info, Layers3, ShieldCheck, SlidersHorizontal, Sparkles, Terminal } from 'lucide-react';
+import type { ReactNode } from 'react';
 import appIcon from '../assets/appicon.svg';
 import labLogo from '../assets/shenlab_logo.png';
+import { STEP_IDS, type StepId } from '../api/types';
 import { store, type PageId } from '../store/store';
 import { useApp } from '../store/useStore';
-import type { TKey } from '../i18n';
+import { stepNo } from './ui';
 
-const NAV: { id: PageId; key: TKey }[] = [
-  { id: 'home', key: 'home' },
-  { id: 'projects', key: 'projects' },
-  { id: 'workflow', key: 'workflow' },
-  { id: 'tools', key: 'tools' },
-  { id: 'runs', key: 'runs' },
-  { id: 'shiny', key: 'shiny' },
-  { id: 'about', key: 'about' },
-  { id: 'help', key: 'help' },
-];
-
+/** Sidebar in the TidyMass Desktop layout: brand, workspace navigation (with the
+ *  open project's six steps under "Workflow"), then appearance / environment / help
+ *  and the lab logo at the bottom. */
 export function Sidebar() {
   const { s, t } = useApp();
   const mac = s.env?.platform === 'darwin';
   const cur = store.current;
-  const item = (n: (typeof NAV)[number]) => (
-    <button key={n.id} className={`nav ${s.page === n.id ? 'on' : ''}`} aria-current={s.page === n.id ? 'page' : undefined} onClick={() => store.go(n.id)}>
-      <span className="ell" style={{ flex: '1 1 auto' }}>{t(n.key)}</span>
-      {n.id === 'workflow' && s.job && <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--color-run)', flex: 'none' }} />}
-      {n.id === 'tools' && Object.keys(s.toolJobs).length > 0 && <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--color-run)', flex: 'none' }} />}
+  const nav = (id: PageId, icon: ReactNode, label: string, extra?: ReactNode) => (
+    <button key={id} className={`nav ${s.page === id ? 'on' : ''}`} aria-current={s.page === id ? 'page' : undefined} onClick={() => store.go(id)}>
+      {icon}
+      <span className="ell" style={{ flex: '1 1 auto' }}>{label}</span>
+      {extra}
     </button>
   );
-  const runningStep = s.job ? t(s.job.stepId) : null;
+  const installed = s.tools.filter((x) => x.installed && x.kind !== 'shiny').length;
+  const coreTools = s.tools.filter((x) => x.kind !== 'shiny').length;
+  const shinyN = s.tools.filter((x) => x.kind === 'shiny' && x.installed).length;
+  const msiOk = !!store.tool('msi')?.installed;
+  const busyTools = Object.keys(s.toolJobs).length > 0;
+  const sel = store.selectedStep();
+
+  const stepItem = (id: StepId) => {
+    if (!cur) return null;
+    const st = store.stepStatus(cur, id);
+    const cls = st === 'done' ? 'done' : st === 'running' ? 'run' : st === 'failed' ? 'bad' : '';
+    const on = s.page === 'workflow' && sel === id;
+    return (
+      <button key={id} className={`sitem ${on ? 'on' : ''}`} aria-current={on ? 'step' : undefined} onClick={() => store.openStep(cur.id, id)} title={t(`st_${st}` as 'st_done')}>
+        <span className={`snum ${cls}`}>{st === 'done' ? '✓' : Number(stepNo(id))}</span>
+        <span className="ell" style={{ flex: '1 1 auto' }}>{t(id)}</span>
+        {st === 'running' && <span className="adot run" aria-hidden="true" />}
+        {(st === 'failed' || st === 'stale') && <span className="adot" aria-hidden="true" />}
+      </button>
+    );
+  };
+
   return (
     <nav
       aria-label="Main"
-      className="flex flex-col gap-0.5"
-      style={{ flex: '0 0 232px', width: 232, height: '100vh', overflowY: 'auto', padding: `${mac ? 28 + 8 : 12}px 10px 12px`, background: 'var(--color-side)', borderRight: '1px solid var(--color-line)' }}
+      className="flex flex-col"
+      style={{ flex: '0 0 250px', width: 250, height: '100vh', overflowY: 'auto', padding: `${mac ? 40 : 24}px 14px 14px`, background: 'var(--color-side)', borderRight: '1px solid var(--color-line-2)' }}
     >
-      <button className="nav" style={{ minHeight: 48, marginBottom: 6 }} title="MSI2Function" onClick={() => store.go('home')}>
-        <img src={appIcon} alt="" style={{ width: 30, height: 30, flex: 'none', borderRadius: 7 }} />
-        <span className="flex min-w-0 flex-col" style={{ lineHeight: 1.25 }}>
-          <b style={{ fontSize: 15, color: 'var(--color-ink)' }}>MSI2Function</b>
-          <span className="mut" style={{ fontSize: 11.5 }}>v{s.env?.version ?? '0.1.0'}</span>
-        </span>
+      <button className="brand" title="MSI2Function" onClick={() => store.go('home')}>
+        <img src={appIcon} alt="" style={{ width: 34, height: 34, flex: 'none', borderRadius: 8 }} />
+        <span>MSI2Function<span className="dot">.</span></span>
       </button>
-      {NAV.slice(0, 2).map(item)}
-      <div className="sh">{t('curProj')}</div>
-      <div className="ell" style={{ padding: '0 10px 6px', fontSize: 13, fontWeight: 'bold' }} title={cur?.name}>
-        {cur?.name ?? <span className="mut" style={{ fontWeight: 'normal' }}>{t('noProject')}</span>}
+
+      <div className="sh">{t('wsLabel')}</div>
+      {nav('home', <Layers3 />, t('home'))}
+      {nav('projects', <Folder />, t('projects'), <span className="count">{s.projects.length}</span>)}
+      {nav('workflow', <Activity />, t('workflow'), s.job ? <span className="adot run" aria-hidden="true" /> : null)}
+      {cur && (
+        <>
+          <button className="pnav" title={cur.name} onClick={() => store.go('workflow')}>
+            <FolderOpen />
+            <span className="ell">{cur.name}</span>
+          </button>
+          <div className="slist">{STEP_IDS.map(stepItem)}</div>
+        </>
+      )}
+      {nav('tools', <FlaskConical />, t('tools'), busyTools ? <span className="adot run" aria-hidden="true" /> : <span className="count">{`${installed}/${coreTools}`}</span>)}
+      {nav('runs', <Clock3 />, t('runs'), <span className="count">{s.runs.length}</span>)}
+      {nav('shiny', <Sparkles />, t('shiny'), <span className="count">{shinyN}</span>)}
+
+      <span style={{ flex: '1 1 auto', minHeight: 20 }} />
+      <div style={{ height: 1, background: 'var(--color-line)', margin: '0 8px 12px' }} />
+      <div className="badge-local" style={{ marginBottom: 6 }}>
+        <span className={`st ${s.job ? 'running' : 'done'}`} style={{ fontSize: 13 }}><i /></span>
+        <span className="ell">{s.job ? t('stepRunning', { n: t(s.job.stepId) }) : t('ready')}</span>
       </div>
-      {NAV.slice(2, 5).map(item)}
-      <div className="sh">{t('labTools')}</div>
-      {NAV.slice(5, 6).map(item)}
-      <span style={{ flex: '1 1 auto', minHeight: 8 }} />
-      <div className="flex flex-col gap-0.5" style={{ padding: 10, marginBottom: 6, borderTop: '1px solid var(--color-line)', fontSize: 12 }}>
-        <span className={`st ${s.job ? 'running' : 'done'}`}>
-          <i />
-          <span className="ell">{runningStep ? t('stepRunning', { n: runningStep }) : t('ready')}</span>
-        </span>
-        <span className="mut">{t('local')}</span>
-        {store.isMock && <span className="mut" style={{ fontSize: 11.5 }}>{t('mockBadge')} · ?mock=1</span>}
-      </div>
-      {NAV.slice(6).map(item)}
       <button className="nav" onClick={() => store.set({ dialog: { kind: 'prefs' } })}>
-        <span className="ell">{t('prefs')}</span>
+        <SlidersHorizontal />
+        <span className="ell">{t('appearance')} · {t('prefs')}</span>
       </button>
-      <button
-        className="nav"
-        style={{ margin: '10px 0 0', minHeight: 40, justifyContent: 'flex-start' }}
-        title={`${t('aboutLab')} · Shen Lab`}
-        onClick={() => store.go('about')}
-      >
-        <img className="logo" src={labLogo} alt="Shen Lab · Omics for Health" style={{ width: 150, height: 'auto', display: 'block' }} />
+      <div className="badge-local">
+        <span className="sdot" />
+        <span>{t('localWs')}</span>
+        <ShieldCheck />
+      </div>
+      <button className="nav" onClick={() => { store.set({ toolPick: 'msi' }); store.go('tools'); }}>
+        <Terminal />
+        <span className="ell" style={{ flex: '1 1 auto' }}>{t('analysisEnv')}</span>
+        <span className="sdot" style={{ background: msiOk ? 'var(--color-pri)' : 'var(--color-acc)' }} title={msiOk ? t('installed') : t('notInstalled')} />
+      </button>
+      {nav('help', <CircleHelp />, t('gettingStarted'))}
+      {nav('about', <Info />, t('about'))}
+      {store.isMock && <span className="mut" style={{ fontSize: 11.5, padding: '4px 12px' }}>{t('mockBadge')} · ?mock=1</span>}
+      <button className="nav" style={{ margin: '12px 0 0', minHeight: 44 }} title={`${t('aboutLab')} · Shen Lab`} onClick={() => store.go('about')}>
+        <img className="logo" src={labLogo} alt="Shen Lab · Omics for Health" style={{ width: 170, height: 'auto', display: 'block' }} />
       </button>
     </nav>
   );

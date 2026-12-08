@@ -241,7 +241,7 @@ export function Workflow() {
   if (!p) {
     return (
       <>
-        <PageHead title={t('workflow')} sub={t('noProjectD')} />
+        <PageHead eyebrow={t('ebWorkflow')} title={t('workflow')} sub={t('noProjectD')} />
         <section className="card flex flex-col items-start gap-2.5" style={{ padding: '40px 32px' }}>
           <span style={{ fontSize: 18, fontWeight: 'bold' }}>{t('noProjectT')}</span>
           <p className="sub" style={{ margin: 0 }}>{t('noProjectD')}</p>
@@ -266,7 +266,7 @@ export function Workflow() {
 
   return (
     <>
-      <PageHead title={t('workflow')} sub={`${p.name} · ${t('stepsDone', { a: doneN, b: 6 })}`}>
+      <PageHead eyebrow={`${t('ebWorkflow')} · ${t('stepsDone', { a: doneN, b: 6 })}`} title={p.name}>
         <button className="btn" disabled={!!job} onClick={() => { store.selectStep('s1'); void store.addData(); }}>{t('addData')}</button>
         <button className="btn" disabled={!s.job} onClick={() => void store.stopRun()}>{t('stop')}</button>
         <button className="btn" disabled={!!allBlocker} title={allBlocker && allBlocker !== 'busy' && allBlocker !== 'nothing' ? allBlocker : undefined} onClick={() => void store.runAll()}>{t('runAll')}</button>

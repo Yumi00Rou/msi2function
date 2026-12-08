@@ -17,7 +17,7 @@ export function Runs() {
   const log = sel ? s.runLogs[sel.id] : undefined;
   return (
     <>
-      <PageHead title={t('runs')} sub={t('runsSub')}>
+      <PageHead eyebrow={t('ebRuns')} title={t('runs')} sub={t('runsSub')}>
         <Seg value={scope} options={[{ v: 'this', label: t('thisProject'), disabled: !s.currentId }, { v: 'all', label: t('allProjects') }]} onChange={(v) => store.set({ runScope: v, runPick: null })} />
         <button className="btn p" disabled={!canOpen} onClick={() => sel && store.openStep(sel.projectId, sel.stepId)}>{t('openResults')}</button>
       </PageHead>

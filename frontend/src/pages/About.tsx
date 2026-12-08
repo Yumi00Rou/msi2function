@@ -2,17 +2,13 @@ import { STEP_IDS } from '../api/types';
 import labLogo from '../assets/shenlab_logo.png';
 import { store } from '../store/store';
 import { useApp } from '../store/useStore';
-import { Kv, stepNo } from '../components/ui';
+import { Kv, PageHead, stepNo } from '../components/ui';
 
 export function About() {
   const { s, t } = useApp();
   return (
     <>
-      <div className="flex flex-col gap-2" style={{ maxWidth: 780 }}>
-        <span className="mut" style={{ fontSize: 12.5 }}>{t('aboutKicker')}</span>
-        <h1 className="h1" style={{ fontSize: 28 }}>{t('aboutTitle')}</h1>
-        <p className="sub" style={{ fontSize: 14.5 }}>{t('aboutLead')}</p>
-      </div>
+      <PageHead eyebrow={t('aboutKicker')} title={t('aboutTitle')} sub={t('aboutLead')} />
       <section className="card">
         <div className="ch"><span className="h2">{t('pipeline')}</span><span className="mut" style={{ fontSize: 12.5 }}>{t('pipelineNote')}</span></div>
         <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', padding: '14px 18px 18px' }}>

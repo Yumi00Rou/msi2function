@@ -19,7 +19,7 @@ export function Shiny() {
   const canLaunch = !!sel?.installed && sh.active !== sel.id;
   return (
     <>
-      <PageHead title={t('shiny')} sub={t('shinySub')}>
+      <PageHead eyebrow={t('ebShiny')} title={t('shiny')} sub={t('shinySub')}>
         <button className="btn" onClick={() => store.go('tools')}>{t('tools')}</button>
         <button className="btn" disabled={!sh.url} onClick={() => { if (sh.url) { openExternal(sh.url); store.toast(t('toBrowser')); } }}>{t('openBrowser')}</button>
         <button className="btn" disabled={!sh.active} onClick={() => void store.stopShiny()}>{t('stop')}</button>

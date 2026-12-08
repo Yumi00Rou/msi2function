@@ -58,5 +58,6 @@ switch ($Mode) {
     'seed'  { Seed }
     'dev'   { wails dev }
     'build' { wails build -platform windows/amd64 -clean }
-    'run'   { & (Join-Path $Repo 'build\bin\MSI2Function.exe') }
+    # newest build\bin\MSI2Function*.exe (a running copy cannot be overwritten, so a new build may get another name)
+    'run'   { & (Get-ChildItem (Join-Path $Repo 'build\bin\MSI2Function*.exe') | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName }
 }

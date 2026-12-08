@@ -1,7 +1,8 @@
+import { Activity, ArrowRight, BookOpen, Check, ChevronRight, FlaskConical, FolderOpen, Microscope, Plus, Play, Users } from 'lucide-react';
 import { STEP_IDS, type Project } from '../api/types';
 import { store } from '../store/store';
 import { useApp } from '../store/useStore';
-import { Bar, Kv, PageHead, Status, fmtBytes, stepNo } from '../components/ui';
+import { PageHead, Status, fmtBytes, fmtDate, stepNo } from '../components/ui';
 
 export function projectStatus(p: Project): string {
   const s = store.state;
@@ -13,67 +14,132 @@ export function projectStatus(p: Project): string {
   return 'ready';
 }
 
+/** Overview: what MSI2Function is, how to start, and a four-step guide (TidyMass "Overview" layout). */
 export function Home() {
   const { s, t } = useApp();
-  const p = store.current;
-  const doneN = p ? STEP_IDS.filter((id) => p.steps[id]?.status === 'done').length : 0;
-  const installed = s.tools.filter((x) => x.installed).length;
+  const msiOk = !!store.tool('msi')?.installed;
+  const refOk = !!store.tool('ref')?.installed;
+  const withData = s.projects.some((p) => p.data && p.labels);
+  const anyDone = s.projects.some((p) => STEP_IDS.every((id) => p.steps[id]?.status === 'done'));
+  const cur = store.current;
+  const recent = [...s.projects].sort((a, b) => (a.id === s.currentId ? -1 : b.id === s.currentId ? 1 : (b.created ?? '').localeCompare(a.created ?? ''))).slice(0, 4);
+
+  const guide = [
+    { n: 1, done: msiOk, title: t('g1T'), desc: t('g1D'), act: { label: t('gOpenTools'), run: () => { store.set({ toolPick: 'msi' }); store.go('tools'); } } },
+    { n: 2, done: refOk, title: t('g2T'), desc: t('g2D'), act: { label: t('gOpenTools'), run: () => { store.set({ toolPick: 'ref' }); store.go('tools'); } } },
+    { n: 3, done: withData, title: t('g3T'), desc: t('g3D'), act: { label: t('gNewProject'), run: () => store.set({ dialog: { kind: 'new' } }) } },
+    { n: 4, done: anyDone, title: t('g4T'), desc: t('g4D'), act: { label: t('gOpenWorkflow'), run: () => store.go('workflow') } },
+  ];
+  const next = guide.find((g) => !g.done)?.n;
+
   return (
     <>
-      <PageHead title="MSI2Function" sub={t('homeSub')} />
-      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
-        <button className="tile" onClick={() => store.set({ dialog: { kind: 'new' } })}><b>{t('newProject')}</b><span className="mut">{t('newProjectD')}</span></button>
-        <button className="tile" onClick={() => store.set({ dialog: { kind: 'folder' } })}><b>{t('openFolder')}</b><span className="mut">{t('openFolderD')}</span></button>
-        <button className="tile" disabled={!p || !!s.job} onClick={() => { store.selectStep('s1'); store.go('workflow'); void store.addData(); }}><b>{t('addData')}</b><span className="mut">{t('addDataD')}</span></button>
-        <button className="tile" disabled={s.demoBusy} onClick={() => void store.createDemoProject()}><b>{t('demo')}</b><span className="mut">{s.demoBusy ? t('demoBusy') : t('demoD')}</span></button>
+      <PageHead eyebrow={t('ebHome')} title={t('homeH1')} sub={t('homeLead')}>
+        <button className="btn" onClick={() => store.set({ dialog: { kind: 'folder' } })}><FolderOpen />{t('openFolder')}</button>
+        <button className="btn p" onClick={() => store.set({ dialog: { kind: 'new' } })}><Plus />{t('newProject')}</button>
+      </PageHead>
+
+      <section>
+        <div className="sec"><h2>{t('homeAboutT')}</h2></div>
+        <p className="sub" style={{ marginTop: 0, maxWidth: '82ch' }}>{t('homeAboutD')}</p>
+      </section>
+
+      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
+        <button className="tcard" onClick={() => store.set({ dialog: { kind: 'new' } })}>
+          <div className="flex w-full items-center justify-between"><span className="tile-ic"><Activity /></span><span className="pill red">{t('workflow')} · 01–06</span></div>
+          <h3>{t('cardWfT')}</h3>
+          <p>{t('cardWfD')}</p>
+          <div className="cfoot"><span>{t('cardWfFoot')}</span><span className="rarrow" aria-hidden="true"><ArrowRight /></span></div>
+        </button>
+        <button className="tcard" disabled={s.demoBusy} onClick={() => void store.createDemoProject()}>
+          <div className="flex w-full items-center justify-between"><span className="tile-ic red"><Microscope /></span><span className="pill">{t('demo')}</span></div>
+          <h3>{t('cardDemoT')}</h3>
+          <p>{s.demoBusy ? t('demoBusy') : t('cardDemoD')}</p>
+          <div className="cfoot"><span>{t('cardDemoFoot')}</span><span className="rarrow" aria-hidden="true"><Play /></span></div>
+        </button>
       </div>
-      <div className="flex flex-wrap items-start gap-4">
-        <section className="card" style={{ flex: '2 1 420px' }}>
-          <div className="ch"><span className="h2">{t('curProj')}</span><span style={{ flex: '1 1 auto' }} />{p && <Status status={projectStatus(p)} t={t} />}</div>
-          <div className="flex flex-col gap-2.5" style={{ padding: '16px 18px' }}>
-            <div style={{ fontSize: 18, fontWeight: 'bold' }}>{p?.name ?? t('noProject')}</div>
-            <div className="mut">{p ? `${p.data ? `${t('nFiles', { n: p.data.files.length })} · ${fmtBytes(p.data.bytes)}` : t('noData')} · ${t('stepsDone', { a: doneN, b: 6 })}` : t('noProjectD')}</div>
-            <Bar pct={(doneN / 6) * 100} />
+
+      <section>
+        <div className="eyebrow">{t('guideEb')}</div>
+        <div className="sec"><h2>{t('guideT')}</h2></div>
+        <div className="rlist">
+          {guide.map((g) => (
+            <div key={g.n} className="ri" style={{ alignItems: 'flex-start' }}>
+              <span className={`gnum ${g.done ? 'done' : ''}`} style={g.done || g.n === next ? undefined : { background: 'var(--color-side)', color: 'var(--color-mute)', border: '1px solid var(--color-line)' }}>
+                {g.done ? <Check /> : g.n}
+              </span>
+              <span className="min-w-0" style={{ flex: '1 1 auto' }}>
+                <strong>{g.title}</strong>
+                <small style={{ lineHeight: 1.7, fontSize: 13.5 }}>{g.desc}</small>
+              </span>
+              {g.done ? (
+                <span className="st done" style={{ marginTop: 4 }}><i />{t('gDone')}</span>
+              ) : (
+                <button className={`btn sm ${g.n === next ? 'p' : ''}`} onClick={g.act.run}>{g.act.label}<ChevronRight /></button>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <div className="eyebrow">{t('pipeEb')}</div>
+        <div className="sec"><h2>{t('pipeT')}</h2><span>{t('pipeNote')}</span></div>
+        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+          {STEP_IDS.map((id) => (
+            <button key={id} className="tcard" style={{ padding: 16 }} onClick={() => (cur ? store.openStep(cur.id, id) : store.go('workflow'))}>
+              <span className="pill" style={id === 's4' || id === 's5' || id === 's6' ? undefined : { color: 'var(--color-mute)' }}>{stepNo(id)}</span>
+              <h3 style={{ margin: '12px 0 6px', fontSize: 15 }}>{t(id)}</h3>
+              <p style={{ fontSize: 13, lineHeight: 1.65 }}>{t(`${id}d` as 's1d')}</p>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <div className="sec"><h2>{t('recentProjects')}</h2><button className="tbtn" onClick={() => store.go('projects')}>{t('allProjects')}<ArrowRight /></button></div>
+        {recent.length ? (
+          <div className="rlist">
+            {recent.map((p) => (
+              <button key={p.id} className="ri" onClick={() => store.openProject(p.id, 'workflow')}>
+                <FolderOpen />
+                <span className="min-w-0" style={{ flex: '1 1 auto' }}>
+                  <strong className="ell">{p.name}{p.id === s.currentId ? <span className="mut" style={{ fontWeight: 'normal', fontSize: 12.5 }}> · {t('current')}</span> : null}</strong>
+                  <small className="ell">{p.data ? `${t('nFiles', { n: p.data.files.length })} · ${fmtBytes(p.data.bytes)}` : t('noData')} · {t('stepsDone', { a: STEP_IDS.filter((id) => p.steps[id]?.status === 'done').length, b: 6 })}</small>
+                </span>
+                <Status status={projectStatus(p)} t={t} />
+                <span className="mut" style={{ fontSize: 13, minWidth: 90, textAlign: 'right' }}>{fmtDate(p.created)}</span>
+                <ChevronRight style={{ width: 16, height: 16, color: 'var(--color-mute)' }} />
+              </button>
+            ))}
           </div>
-          {p && (
-            <>
-              <div style={{ padding: '0 8px 8px' }}>
-                {STEP_IDS.map((id) => (
-                  <button key={id} className="mi" style={{ minHeight: 38 }} onClick={() => store.openStep(p.id, id)}>
-                    <span className="no">{stepNo(id)}</span>
-                    <span className="ell" style={{ flex: '1 1 auto' }}>{t(id)}</span>
-                    <Status status={store.stepStatus(p, id)} t={t} />
-                  </button>
-                ))}
-              </div>
-              <div style={{ padding: '6px 18px 18px' }}><button className="btn p" onClick={() => store.go('workflow')}>{t('continueWorkflow')}</button></div>
-            </>
-          )}
-        </section>
-        <section className="card" style={{ flex: '1 1 280px' }}>
-          <div className="ch"><span className="h2">{t('system')}</span></div>
-          <Kv k={t('envLabel')}>
-            {s.tools.find((x) => x.id === 'msi')?.installed ? <Status status="done" label={`msidataset ${s.tools.find((x) => x.id === 'msi')?.version ?? ''}`} /> : <Status status="off" t={t} label={t('notInstalled')} />}
-          </Kv>
-          <Kv k={t('tools')}>{t('toolsInstalled', { n: installed, m: s.tools.length })}</Kv>
-          <Kv k={t('runs')}>{s.job ? <Status status="running" label={t('oneRunning', { n: t(s.job.stepId) })} /> : t('noTasks')}</Kv>
-          <Kv k={t('platform')}>{s.env?.platform ?? '—'}</Kv>
-          <Kv k={t('memory')}>{fmtBytes(s.env?.memoryBytes)}</Kv>
-          <Kv k={t('dataRoot')}>{s.settings.dataRoot || s.env?.dataRoot || '—'}</Kv>
-          <div className="mut" style={{ padding: '12px 18px 16px' }}>{t('localLine')}</div>
-        </section>
-      </div>
-      <section className="card">
-        <div className="ch"><span className="h2">{t('recentProjects')}</span><span style={{ flex: '1 1 auto' }} /><button className="btn q" onClick={() => store.go('projects')}>{t('allProjects')}</button></div>
-        <div className="tr th" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) 90px' }}><span>{t('cName')}</span><span>{t('cData')}</span><span>{t('cStatus')}</span><span /></div>
-        {s.projects.map((x) => (
-          <div key={x.id} className="tr" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) 90px' }}>
-            <span className="ell"><b>{x.name}</b> <span className="mut" style={{ fontSize: 12 }}>{x.id === s.currentId ? t('current') : ''}</span></span>
-            <span className="mut">{x.data ? `${t('nFiles', { n: x.data.files.length })} · ${fmtBytes(x.data.bytes)}` : t('noData')}</span>
-            <Status status={projectStatus(x)} t={t} />
-            <span><button className="btn" onClick={() => store.openProject(x.id, 'workflow')}>{t('open')}</button></span>
-          </div>
-        ))}
+        ) : (
+          <div className="card mut" style={{ padding: '28px 20px', textAlign: 'center', borderStyle: 'dashed', background: 'var(--color-side)' }}>{t('noRecent')}</div>
+        )}
+      </section>
+
+      <div className="divider" style={{ margin: '8px 0' }} />
+
+      <section>
+        <div className="eyebrow">{t('resEb')}</div>
+        <div className="sec"><h2>{t('resT')}</h2></div>
+        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
+          <button className="tcard" onClick={() => store.go('help')}>
+            <span className="tile-ic"><BookOpen /></span>
+            <h3>{t('gettingStarted')}</h3>
+            <p>{t('resHelpD')}</p>
+          </button>
+          <button className="tcard" onClick={() => store.go('tools')}>
+            <span className="tile-ic"><FlaskConical /></span>
+            <h3>{t('toolsH1')}</h3>
+            <p>{t('g1D')}</p>
+          </button>
+          <button className="tcard" onClick={() => store.go('about')}>
+            <span className="tile-ic red"><Users /></span>
+            <h3>{t('aboutLab')}</h3>
+            <p>{t('resLabD')}</p>
+          </button>
+        </div>
       </section>
     </>
   );

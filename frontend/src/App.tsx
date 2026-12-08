@@ -69,7 +69,7 @@ export default function App() {
       <Sidebar />
       <div className="flex min-w-0 flex-col" style={{ flex: '1 1 0', height: '100vh', overflowY: 'auto' }}>
         <Header />
-        <main className="flex w-full flex-col gap-5" style={{ maxWidth: 1280, padding: '26px 28px 48px' }}>
+        <main className="flex w-full flex-col gap-6" style={{ maxWidth: s.page === 'workflow' ? 1480 : 1180, margin: '0 auto', padding: s.page === 'workflow' ? '32px 32px 48px' : '52px 48px 48px' }}>
           {!s.booted && <div className="mut">{t('loading')}</div>}
           {s.bootError && <div className="alert" style={{ margin: 0 }}><b style={{ color: 'var(--color-err)' }}>{s.bootError.message}</b><span className="mut">{s.bootError.detail}</span></div>}
           {s.booted && !s.bootError && <ErrorBoundary resetKey={s.page} title={t('viewErr')} hint={t('viewErrHint')}>{page}</ErrorBoundary>}

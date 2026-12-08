@@ -25,10 +25,12 @@ export function Bar({ pct, width, cached }: { pct: number; width?: number | stri
 /** "42%" for a known fraction, "…" while it is unknown (< 0). */
 export const pctText = (fraction: number) => (fraction < 0 ? '…' : `${Math.round(fraction * 100)}%`);
 
-export function PageHead({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
+/** Page heading in the TidyMass layout: eyebrow (red dot), large title, muted subtitle, actions on the right. */
+export function PageHead({ title, sub, eyebrow, children }: { title: ReactNode; sub?: ReactNode; eyebrow?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end gap-3">
-      <div className="min-w-0" style={{ flex: '1 1 320px' }}>
+    <div className="flex flex-wrap items-center gap-4" style={{ marginBottom: 14 }}>
+      <div className="min-w-0" style={{ flex: '1 1 360px' }}>
+        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
         <h1 className="h1">{title}</h1>
         {sub && <p className="sub">{sub}</p>}
       </div>

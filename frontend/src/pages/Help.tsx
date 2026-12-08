@@ -27,7 +27,7 @@ export function Help() {
   ];
   return (
     <>
-      <PageHead title={t('help')} sub={t('helpSub')} />
+      <PageHead eyebrow={t('ebHelp')} title={t('gettingStarted')} sub={t('helpSub')} />
       <div className="flex flex-wrap items-start gap-4">
         <nav className="card" style={{ flex: '1 1 240px', maxWidth: 280, padding: 8 }} aria-label={t('contents')}>
           <div className="sh" style={{ paddingTop: 6 }}>{t('contents')}</div>
