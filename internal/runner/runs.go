@@ -144,9 +144,9 @@ func FindRun(l paths.Layout, runID string) (projectID string, err error) {
 // {kind: table|json|image, columns?, rows?, total?, data?, path?}.
 type Result struct {
 	Name      string     `json:"name"`
-	Kind      string     `json:"kind"` // table | json | image | text
-	Columns   []string   `json:"columns,omitempty"`
-	Rows      [][]string `json:"rows,omitempty"`
+	Kind      string     `json:"kind"`            // table | json | image | text
+	Columns   []string   `json:"columns"`         // tables: always [] or more (null for other kinds)
+	Rows      [][]string `json:"rows"`            // tables: always [] or more; no omitempty (it drops empty slices)
 	Total     *int       `json:"total,omitempty"` // tables: all data rows
 	Truncated bool       `json:"truncated,omitempty"`
 	// Data: image -> "data:image/png;base64,…"; json -> the parsed value;
@@ -258,6 +258,14 @@ func readTable(path, sep string, res *Result) error {
 		if len(res.Rows) < MaxResultRows {
 			res.Rows = append(res.Rows, strings.Split(line, sep))
 		}
+	}
+	// A header-only table (e.g. no spectral hits) must still send [] so the
+	// UI never sees a missing rows field (white-screen bug, 2026-12-08).
+	if res.Columns == nil {
+		res.Columns = []string{}
+	}
+	if res.Rows == nil {
+		res.Rows = [][]string{}
 	}
 	res.Total = &total
 	res.Truncated = total > len(res.Rows)

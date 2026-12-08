@@ -67,6 +67,7 @@ const en = {
   // results
   stepOutput: 'Step output', resultTable: 'Result table', volcano: 'Volcano plot', outputFiles: 'Output files', summary: 'Summary', ionImage: 'Ion image',
   previewEmpty: 'Results appear here after a run.', previewRunning: 'Results appear here when the run finishes.', loading: 'Loading…',
+  emptyTable: 'This table has no rows (for example, no library hits in this step).', viewErr: 'This part could not be shown', viewErrHint: 'The rest of the app still works; switch to another tab or page. Please send the message below to the developers.',
   showingRows: 'First {n} of {t} rows', cFile: 'File', cShownAs: 'Shown as', asTable: 'Table', asPlot: 'Plot', asFile: 'File', asJson: 'JSON',
   higherIn: 'Higher in {r}', notSig: 'Not significant', axP: '−log10 FDR', deNote: 'log2FC = {b} / {a}', volNote: 'Drawn from the first {n} rows of de_features.tsv. FDR < 0.05 and |log2FC| > 0.25.',
   pixels: 'Pixels', features: 'Features', mzRange: 'm/z range', mzAxis: 'm/z axis', ionMock: 'Synthetic ion image (mock). The real app reads it from the dataset.',

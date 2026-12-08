@@ -12,7 +12,10 @@ const show = (v: Cell) => {
 };
 
 export function ResultTable({ columns, rows, total, t, max = 50 }: { columns: string[]; rows: Cell[][]; total: number; t: T; max?: number }) {
-  const shown = rows.slice(0, max);
+  const shown = (rows ?? []).slice(0, max);
+  if (!shown.length) {
+    return <div className="mut" style={{ padding: '36px 18px', textAlign: 'center' }}>{t('emptyTable')}</div>;
+  }
   const tpl = `repeat(${columns.length}, minmax(0, 1fr))`;
   return (
     <div>

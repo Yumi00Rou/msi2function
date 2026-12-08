@@ -59,6 +59,7 @@ const zh: Dict = {
   paramsLocked: '运行期间参数不能修改。',
   stepOutput: '步骤输出', resultTable: '结果表', volcano: '火山图', outputFiles: '输出文件', summary: '概要', ionImage: '离子图',
   previewEmpty: '运行后在这里显示结果。', previewRunning: '运行结束后在这里显示结果。', loading: '加载中…',
+  emptyTable: '这个表没有数据行（例如本步没有找到谱库命中）。', viewErr: '这部分内容显示出错', viewErrHint: '其他页面不受影响，可以切换到别的标签或页面继续使用。请把下面的错误信息发给开发者。',
   showingRows: '前 {n} 行，共 {t} 行', cFile: '文件', cShownAs: '展示方式', asTable: '表格', asPlot: '图', asFile: '文件', asJson: 'JSON',
   higherIn: '{r} 中更高', notSig: '不显著', axP: '−log10 FDR', deNote: 'log2FC = {b} / {a}', volNote: '根据 de_features.tsv 前 {n} 行绘制。FDR < 0.05 且 |log2FC| > 0.25。',
   pixels: '像素数', features: '特征数', mzRange: 'm/z 范围', mzAxis: 'm/z 轴', ionMock: '合成的示意离子图（假数据），正式版从数据中读取。',

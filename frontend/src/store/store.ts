@@ -587,6 +587,12 @@ export class AppStore {
     this.set((s) => ({ results: { ...s.results, [key]: { state: 'loading' } } }));
     try {
       const data = await api.GetResult(runId, name);
+      if (data.kind === 'table') {
+        // Header-only tables used to arrive without rows (white screen, 2026-12-08).
+        data.columns ??= [];
+        data.rows ??= [];
+        data.total ??= data.rows.length;
+      }
       this.set((s) => ({ results: { ...s.results, [key]: { state: 'ok', data } } }));
     } catch (e) {
       this.set((s) => ({ results: { ...s.results, [key]: { state: 'error', error: toApiError(e) } } }));

@@ -6,6 +6,7 @@ import { ResultTable } from '../../components/ResultTable';
 import { VolcanoPlot } from '../../components/VolcanoPlot';
 import { IonImage } from '../../components/IonImage';
 import { Kv } from '../../components/ui';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { MOCK_ION_MZ, mockIonImage } from '../../mock/data';
 
 /** Ensures a result file is requested and returns its cache entry. */
@@ -156,6 +157,7 @@ export function StepResult({ p, step }: { p: Project; step: StepId }) {
         <span className="mut" style={{ fontSize: 12.5 }}>{note}</span>
         {adv && <span className="mut" style={{ fontSize: 12 }}>runs/{runId}/outputs</span>}
       </div>
+      <ErrorBoundary resetKey={`${runId}|${tab}`} title={t('viewErr')} hint={t('viewErrHint')}>
       {tab === 'summary' && <Summary runId={runId!} />}
       {tab?.startsWith('table:') && <TableFile runId={runId!} name={tab.slice(6)} />}
       {tab === 'volcano' && <Volcano runId={runId!} p={p} />}
@@ -176,6 +178,7 @@ export function StepResult({ p, step }: { p: Project; step: StepId }) {
       {tab === 'config' && (
         <pre className="log" style={{ margin: 0, padding: '16px 18px', color: 'var(--color-ink-2)', background: 'var(--color-soft)', borderRadius: '0 0 12px 12px' }}>{configPreview(p, step)}</pre>
       )}
+      </ErrorBoundary>
     </div>
   );
 }
