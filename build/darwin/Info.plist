@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Wails v2 template: {{...}} is filled from wails.json at build time. -->
+<!-- Wails v2 template: the double-brace fields are filled from wails.json at build time.
+     Never write a literal double brace in a comment here: the Go template parser reads it too. -->
 <plist version="1.0">
     <dict>
         <key>CFBundlePackageType</key>
