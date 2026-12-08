@@ -155,7 +155,14 @@ jobs:
         run: go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}
 
       - name: Build universal app
-        run: wails build -platform darwin/universal -clean
+        run: |
+          set -uo pipefail
+          if ! wails build -platform darwin/universal -clean > "$RUNNER_TEMP/wails.log" 2>&1; then
+            cat "$RUNNER_TEMP/wails.log"
+            grep -v '^[[:space:]]*$' "$RUNNER_TEMP/wails.log" | tail -n 30 | while IFS= read -r l; do echo "::error title=wails build::$l"; done
+            exit 1
+          fi
+          tail -n 15 "$RUNNER_TEMP/wails.log"
 
       - name: Bundle micromamba and tools into Contents/Resources
         run: |
