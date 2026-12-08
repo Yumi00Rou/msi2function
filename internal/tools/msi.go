@@ -64,8 +64,14 @@ func (m *Manager) installMsi(ctx context.Context, r reporter) (err error) {
 		return apperr.New("创建分析环境失败，请检查网络后重试；详细原因见安装日志。", err)
 	}
 
-	// 3. massdataset first, then msidataset (dependency order).
+	// 3. Cardinal from Bioconductor source where conda has no build
+	// (osx-arm64: no CardinalIO on bioconda). No-op when already installed.
 	r.progress(PhaseExtract, -1)
+	if _, err := m.mamba(ctx, logPath, "run", "-p", env, "Rscript", filepath.Join(toolDir, "install_cardinal.R")); err != nil {
+		return apperr.New("安装 Cardinal 失败，请检查网络后重试；详细原因见安装日志。", err)
+	}
+
+	// 4. massdataset first, then msidataset (dependency order).
 	tarballs, err := vendorTarballs(filepath.Join(toolDir, "vendor"))
 	if err != nil {
 		return apperr.New("工具包里缺少 R 源码包。", err)
@@ -75,7 +81,7 @@ func (m *Manager) installMsi(ctx context.Context, r reporter) (err error) {
 		return apperr.New("安装 msidataset R 包失败，详细原因见安装日志。", err)
 	}
 
-	// 4. Smoke test. TODO: run example/ to generate_pseudo_ms2 (guide M2).
+	// 5. Smoke test. TODO: run example/ to generate_pseudo_ms2 (guide M2).
 	r.progress(PhaseTrial, -1)
 	out, err := m.mamba(ctx, logPath, "run", "-p", env, "Rscript", "-e",
 		`suppressPackageStartupMessages(library(msidataset)); cat("MSIDATASET_VERSION", as.character(packageVersion("msidataset")), "\n")`)

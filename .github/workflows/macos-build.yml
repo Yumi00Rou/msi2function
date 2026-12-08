@@ -66,6 +66,17 @@ jobs:
           name: conda-osx-arm64-lock
           path: lock/conda-osx-arm64.lock
 
+      - name: Install Cardinal from Bioconductor source
+        run: |
+          set -euo pipefail
+          export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba"
+          if ! "$RUNNER_TEMP/micromamba" run -p "$RUNNER_TEMP/env" Rscript tools/msidataset/install_cardinal.R > "$RUNNER_TEMP/cardinal.log" 2>&1; then
+            cat "$RUNNER_TEMP/cardinal.log"
+            grep -iE "error|fatal|not found|non-zero|failed" "$RUNNER_TEMP/cardinal.log" | tail -n 20 | while IFS= read -r l; do echo "::error title=Cardinal::$l"; done
+            exit 1
+          fi
+          tail -n 3 "$RUNNER_TEMP/cardinal.log"
+
       - name: Install the vendored R packages
         run: |
           set -euo pipefail

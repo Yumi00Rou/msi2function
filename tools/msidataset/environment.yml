@@ -20,7 +20,20 @@ dependencies:
   - r-yaml
   - r-igraph              # Suggests, but some clustering code calls it
   # msidataset Imports (Bioconductor) -- check osx-arm64 availability first (guide 7.4)
-  - bioconductor-cardinal # local verification used Cardinal 3.12.0 / CardinalIO 1.8.0
+  # Cardinal / CardinalIO: bioconda has no osx-arm64 build of CardinalIO
+  # (CI 2026-12-08), so they are installed from Bioconductor source after the
+  # env is created (install_cardinal.R). Local verification used Cardinal
+  # 3.12.0 / CardinalIO 1.8.0. What that source build needs:
+  - r-biocmanager
+  - c-compiler
+  - cxx-compiler
+  - fortran-compiler
+  - make
+  - pkg-config
+  - libtiff              # EBImage
+  - libjpeg-turbo
+  - libpng
+  - fftw
   # massdataset 0.99.3 Imports
   - bioconductor-complexheatmap
   - bioconductor-summarizedexperiment
