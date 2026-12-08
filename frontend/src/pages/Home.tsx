@@ -25,6 +25,7 @@ export function Home() {
         <button className="tile" onClick={() => store.set({ dialog: { kind: 'new' } })}><b>{t('newProject')}</b><span className="mut">{t('newProjectD')}</span></button>
         <button className="tile" onClick={() => store.set({ dialog: { kind: 'folder' } })}><b>{t('openFolder')}</b><span className="mut">{t('openFolderD')}</span></button>
         <button className="tile" disabled={!p || !!s.job} onClick={() => { store.selectStep('s1'); store.go('workflow'); void store.addData(); }}><b>{t('addData')}</b><span className="mut">{t('addDataD')}</span></button>
+        <button className="tile" disabled={s.demoBusy} onClick={() => void store.createDemoProject()}><b>{t('demo')}</b><span className="mut">{s.demoBusy ? t('demoBusy') : t('demoD')}</span></button>
       </div>
       <div className="flex flex-wrap items-start gap-4">
         <section className="card" style={{ flex: '2 1 420px' }}>

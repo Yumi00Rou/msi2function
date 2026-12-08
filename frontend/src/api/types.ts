@@ -103,7 +103,7 @@ export interface Project {
 }
 
 /** CONTRACT §7 manifest.json */
-export type ManifestKind = 'table' | 'plot' | 'json' | 'file';
+export type ManifestKind = 'table' | 'plot' | 'json' | 'viz' | 'file';
 export interface ManifestFile {
   name: string;
   kind: ManifestKind;
@@ -240,6 +240,8 @@ export interface Backend {
   ListProjects(): Promise<Project[]>;
   GetProject(id: string): Promise<Project>;
   CreateProject(name: string, desc: string): Promise<Project>;
+  /** Creates a project from the bundled negative-ion demo (data, labels, params filled). */
+  CreateDemoProject(): Promise<Project>;
   RenameProject(id: string, name: string): Promise<Project>;
   DeleteProject(id: string): Promise<void>;
   /** Opens a native file picker in Go; copy progress arrives as import:progress. Resolves to the updated project when copied === total. */

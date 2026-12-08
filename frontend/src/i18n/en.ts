@@ -25,6 +25,7 @@ const en = {
   tool_sha: '[Shiny app A]', tool_shb: '[Shiny app B]', tool_shc: '[Shiny app C]',
   // home
   homeSub: 'Analyse mass-spectrometry imaging data with msidataset from one window. Everything runs on this computer.',
+  demo: 'Load demo data', demoD: 'Simulated kidney section, negative ion; parameters filled in, ready to Run all', demoBusy: 'Preparing demo data…', toDemo: 'Created demo project “{n}”',
   newProject: 'New project', newProjectD: 'Name it, then add your MSI data', openFolder: 'Open project folder', openFolderD: 'Use a project folder you already have',
   addData: 'Add data', addDataD: 'Bring in .imzML + .ibd or a pixel CSV', continueWorkflow: 'Continue workflow',
   system: 'System', envLabel: 'Environment', toolsInstalled: '{n} of {m} tools installed', oneRunning: '1 task running · {n}',
@@ -65,7 +66,7 @@ const en = {
   dataFormat: 'Format', s1Hint: 'read_msi_data reads the data as it is. No parameters here yet.',
   paramsLocked: 'Parameters are locked while a step runs.',
   // results
-  stepOutput: 'Step output', resultTable: 'Result table', volcano: 'Volcano plot', outputFiles: 'Output files', summary: 'Summary', ionImage: 'Ion image',
+  stepOutput: 'Step output', charts: 'Charts', resultTable: 'Result table', volcano: 'Volcano plot', outputFiles: 'Output files', summary: 'Summary', ionImage: 'Ion image',
   previewEmpty: 'Results appear here after a run.', previewRunning: 'Results appear here when the run finishes.', loading: 'Loading…',
   emptyTable: 'This table has no rows (for example, no library hits in this step).', viewErr: 'This part could not be shown', viewErrHint: 'The rest of the app still works; switch to another tab or page. Please send the message below to the developers.',
   showingRows: 'First {n} of {t} rows', cFile: 'File', cShownAs: 'Shown as', asTable: 'Table', asPlot: 'Plot', asFile: 'File', asJson: 'JSON',

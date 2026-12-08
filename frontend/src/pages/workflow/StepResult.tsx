@@ -1,22 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { STEP_TO, type Manifest, type Project, type StepId } from '../../api/types';
 import { store, type ResultEntry } from '../../store/store';
+import { useResult } from '../../store/useResult';
+export { useResult };
 import { useApp } from '../../store/useStore';
 import { ResultTable } from '../../components/ResultTable';
-import { VolcanoPlot } from '../../components/VolcanoPlot';
-import { IonImage } from '../../components/IonImage';
-import { Kv } from '../../components/ui';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
-import { MOCK_ION_MZ, mockIonImage } from '../../mock/data';
-
-/** Ensures a result file is requested and returns its cache entry. */
-export function useResult(runId: string | undefined, name: string | undefined): ResultEntry | undefined {
-  const { s } = useApp();
-  useEffect(() => {
-    if (runId && name) void store.loadResult(runId, name);
-  }, [runId, name]);
-  return runId && name ? s.results[`${runId}|${name}`] : undefined;
-}
+import { StepCharts } from './StepCharts';
 
 function Loading({ entry }: { entry?: ResultEntry }) {
   const { t } = useApp();
@@ -29,45 +19,6 @@ function TableFile({ runId, name }: { runId: string; name: string }) {
   const e = useResult(runId, name);
   if (e?.state !== 'ok' || e.data.kind !== 'table') return <Loading entry={e} />;
   return <ResultTable columns={e.data.columns} rows={e.data.rows} total={e.data.total} t={t} />;
-}
-
-function Volcano({ runId, p }: { runId: string; p: Project }) {
-  const { t } = useApp();
-  const e = useResult(runId, 'de_features.tsv');
-  if (e?.state !== 'ok' || e.data.kind !== 'table') return <Loading entry={e} />;
-  return <VolcanoPlot columns={e.data.columns} rows={e.data.rows} reference={p.params.s2.reference} comparison={p.params.s2.comparison} t={t} />;
-}
-
-function Summary({ runId }: { runId: string }) {
-  const { t } = useApp();
-  const e = useResult(runId, 'summary.json');
-  const [mzI, setMzI] = useState(0);
-  const sum = e?.state === 'ok' && e.data.kind === 'json' ? (e.data.data as { pixels: number; features: number; mz_min: number; mz_max: number; mz_axis: string; width?: number; height?: number }) : null;
-  const w = sum?.width ?? 64;
-  const h = sum?.height ?? 44;
-  const img = useMemo(() => (store.isMock ? mockIonImage(w, h, mzI) : null), [w, h, mzI]);
-  if (!sum) return <Loading entry={e} />;
-  return (
-    <div className="flex flex-wrap gap-5" style={{ padding: '14px 0 18px' }}>
-      <div style={{ flex: '1 1 260px', minWidth: 0 }}>
-        <Kv k={t('pixels')}>{sum.pixels.toLocaleString()}</Kv>
-        <Kv k={t('features')}>{sum.features.toLocaleString()}</Kv>
-        <Kv k={t('mzRange')}>{`${sum.mz_min.toFixed(4)} – ${sum.mz_max.toFixed(4)}`}</Kv>
-        <Kv k={t('mzAxis')}>{sum.mz_axis}</Kv>
-      </div>
-      <div className="flex flex-col gap-2" style={{ flex: '1 1 300px', padding: '0 18px', minWidth: 0 }}>
-        <div className="flex items-center gap-2.5">
-          <span className="h2">{t('ionImage')}</span>
-          <span style={{ flex: '1 1 auto' }} />
-          <select className="fld" style={{ width: 150 }} value={mzI} onChange={(ev) => setMzI(Number(ev.target.value))} aria-label="m/z">
-            {MOCK_ION_MZ.map((mz, i) => <option key={mz} value={i}>{`m/z ${mz.toFixed(4)}`}</option>)}
-          </select>
-        </div>
-        {img ? <IonImage data={img} width={w} height={h} scale={5} label={t('ionImage')} /> : <div className="mut">[ion image: not in CONTRACT §7 yet]</div>}
-        <span className="mut" style={{ fontSize: 12 }}>{t('ionMock')}</span>
-      </div>
-    </div>
-  );
 }
 
 function Evidence({ runId, names }: { runId: string; names: string[] }) {
@@ -119,10 +70,9 @@ export function StepResult({ p, step }: { p: Project; step: StepId }) {
   const tabs = useMemo(() => {
     const out: { k: string; label: string }[] = [];
     if (!manifest) return out;
-    if (step === 's1') out.push({ k: 'summary', label: t('summary') });
-    manifest.files.filter((f) => f.kind === 'table').forEach((f, i) => {
+    out.push({ k: 'charts', label: t('charts') });
+    manifest.files.filter((f) => f.kind === 'table').forEach((f) => {
       out.push({ k: `table:${f.name}`, label: manifest.files.filter((x) => x.kind === 'table').length > 1 ? f.name : t('resultTable') });
-      if (step === 's3' && i === 0) out.push({ k: 'volcano', label: t('volcano') });
     });
     if (manifest.files.some((f) => f.kind === 'json' && f.name.startsWith('evidence/'))) out.push({ k: 'evidence', label: t('evidence') });
     out.push({ k: 'files', label: t('outputFiles') });
@@ -158,9 +108,8 @@ export function StepResult({ p, step }: { p: Project; step: StepId }) {
         {adv && <span className="mut" style={{ fontSize: 12 }}>runs/{runId}/outputs</span>}
       </div>
       <ErrorBoundary resetKey={`${runId}|${tab}`} title={t('viewErr')} hint={t('viewErrHint')}>
-      {tab === 'summary' && <Summary runId={runId!} />}
+      {tab === 'charts' && <StepCharts step={step} runId={runId!} p={p} evidenceNames={manifest.files.filter((f) => f.name.startsWith('evidence/')).map((f) => f.name)} />}
       {tab?.startsWith('table:') && <TableFile runId={runId!} name={tab.slice(6)} />}
-      {tab === 'volcano' && <Volcano runId={runId!} p={p} />}
       {tab === 'evidence' && <Evidence runId={runId!} names={manifest.files.filter((f) => f.name.startsWith('evidence/')).map((f) => f.name)} />}
       {tab === 'files' && (
         <div>
@@ -168,7 +117,7 @@ export function StepResult({ p, step }: { p: Project; step: StepId }) {
           {[{ name: 'manifest.json', kind: 'json' as const, rows: undefined }, ...manifest.files].map((f) => (
             <div key={f.name} className="tr" style={{ gridTemplateColumns: 'minmax(0, 2fr) repeat(3, minmax(0, 1fr))' }}>
               <span className="ell">{f.name}</span>
-              <span className="mut">{f.kind === 'table' ? t('asTable') : f.kind === 'plot' ? t('asPlot') : f.kind === 'json' ? t('asJson') : t('asFile')}</span>
+              <span className="mut">{f.kind === 'table' ? t('asTable') : f.kind === 'plot' ? t('asPlot') : f.kind === 'viz' ? t('charts') : f.kind === 'json' ? t('asJson') : t('asFile')}</span>
               <span className="mut">[size]</span>
               <span className="mut">{f.rows?.toLocaleString() ?? '—'}</span>
             </div>

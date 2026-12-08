@@ -88,6 +88,7 @@ export interface AppState {
   runScope: 'this' | 'all';
   helpTopic: string;
   projPick: string | null;
+  demoBusy: boolean;
 }
 
 export const LOG_LIMIT = 2000;
@@ -135,6 +136,7 @@ export class AppStore {
     runScope: 'this',
     helpTopic: 'start',
     projPick: null,
+    demoBusy: false,
   };
 
   private listeners = new Set<() => void>();
@@ -427,6 +429,20 @@ export class AppStore {
       this.toast(this.t('toCreated', { n: p.name }));
     } catch (e) {
       this.fail(e);
+    }
+  }
+  async createDemoProject() {
+    if (this.state.demoBusy) return;
+    this.set({ demoBusy: true });
+    try {
+      const p = await api.CreateDemoProject();
+      this.set((s) => ({ projects: [...s.projects, p], currentId: p.id, dialog: null, projPick: p.id, selStep: { ...s.selStep, [p.id]: 's1' } }));
+      this.go('workflow');
+      this.toast(this.t('toDemo', { n: p.name }));
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.set({ demoBusy: false });
     }
   }
   async renameProject(id: string, name: string) {

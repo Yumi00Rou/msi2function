@@ -187,6 +187,102 @@ volcano_png <- function(path, de, regions) {
   graphics::abline(v = c(-0.25, 0.25), lty = 2, col = "grey50")
 }
 
+# ------------------------------------------------------------ viz.json ----
+# Spatial data the UI draws itself (CONTRACT section 7, "viz"): images are
+# row-major uint8, width x height over the pixel grid, base64. 0 = no pixel,
+# 1..255 = intensity scaled to the image's 99th percentile. Capped so a real
+# dataset stays a few MB.
+VIZ_MAX_IMAGES <- 30L
+
+viz_grid <- function(obj) {
+  si <- obj@sample_info
+  x <- as.integer(si$x); y <- as.integer(si$y)
+  list(x0 = min(x), y0 = min(y), width = max(x) - min(x) + 1L, height = max(y) - min(y) + 1L,
+       idx = (y - min(y)) * (max(x) - min(x) + 1L) + (x - min(x)) + 1L)
+}
+
+viz_encode <- function(g, v) {
+  v <- as.numeric(v); v[!is.finite(v) | v < 0] <- 0
+  hi <- if (any(v > 0)) stats::quantile(v[v > 0], 0.99, names = FALSE) else 1
+  if (!is.finite(hi) || hi <= 0) hi <- max(v, 1)
+  q <- 1L + as.integer(round(pmin(v / hi, 1) * 254))
+  img <- integer(g$width * g$height)
+  img[g$idx] <- q
+  jsonlite::base64_enc(as.raw(img))
+}
+
+# TIC-normalised intensities of the given features (rows of expression_data).
+viz_intensity <- function(obj, ids) {
+  ex <- as.matrix(obj@expression_data[ids, , drop = FALSE])
+  tic <- suppressWarnings(as.numeric(obj@sample_info$tic))
+  if (length(tic) == ncol(ex) && all(is.finite(tic)) && all(tic > 0))
+    ex <- sweep(ex, 2L, tic / stats::median(tic), "/")
+  ex
+}
+
+viz_images <- function(obj, g, ids, labels = NULL) {
+  ids <- utils::head(ids[ids %in% rownames(obj@expression_data)], VIZ_MAX_IMAGES)
+  if (!length(ids)) return(list())
+  ex <- viz_intensity(obj, ids)
+  mz <- suppressWarnings(as.numeric(obj@variable_info$mz[match(ids, obj@variable_info$variable_id)]))
+  lapply(seq_along(ids), function(i) list(id = ids[[i]], mz = mz[[i]],
+    label = if (is.null(labels)) NULL else labels[[i]], data = viz_encode(g, ex[i, ])))
+}
+
+write_viz <- function(m, outdir, obj, res, ran, regions, exclude) {
+  if (is.null(obj) || !nrow(obj@sample_info)) return(invisible())
+  g <- viz_grid(obj)
+  out <- list(width = g$width, height = g$height, x0 = g$x0, y0 = g$y0, encoding = "u8-base64")
+  vi <- obj@variable_info
+  if (ran("read_msi_data")) {
+    tic <- suppressWarnings(as.numeric(obj@sample_info$tic))
+    if (length(tic) && any(is.finite(tic))) out$tic <- viz_encode(g, tic)
+    mean_i <- rowMeans(as.matrix(obj@expression_data), na.rm = TRUE)
+    ord <- order(-mean_i)
+    keep <- utils::head(ord, 3000L)
+    out$spectrum <- list(mz = suppressWarnings(as.numeric(vi$mz[keep])), mean = unname(mean_i[keep]),
+                         id = vi$variable_id[keep])
+    out$images <- viz_images(obj, g, vi$variable_id[ord])
+  }
+  if (ran("define_roi") && "region" %in% names(obj@sample_info)) {
+    r <- as.character(obj@sample_info$region)
+    lev <- sort(unique(r[!is.na(r) & nzchar(r)]))
+    codes <- integer(g$width * g$height)
+    codes[g$idx] <- match(r, lev, nomatch = 255L)
+    out$regions <- list(data = jsonlite::base64_enc(as.raw(codes)),
+      legend = lapply(lev, function(l) list(name = l, pixels = sum(r == l, na.rm = TRUE),
+        role = if (identical(l, regions[1])) "reference" else if (identical(l, regions[2])) "comparison"
+               else if (l %in% exclude) "excluded" else "unused")))
+  }
+  if (ran("detect_de_features")) {
+    de <- latest_info(obj, "detect_de_features")$result
+    if (is.data.frame(de) && nrow(de)) {
+      de <- de[de$is_de %in% TRUE, , drop = FALSE]
+      de <- de[order(de$fdr, -abs(de$log2FC)), , drop = FALSE]
+      pick <- unlist(lapply(split(de$feature_id, de$direction), function(v) utils::head(v, 8L)), use.names = FALSE)
+      pick <- de$feature_id[de$feature_id %in% pick]
+      out$images <- viz_images(obj, g, pick, labels = de$direction[match(pick, de$feature_id)])
+    }
+  }
+  mem <- res$clusters$members
+  if (ran("cluster_features") && is.data.frame(mem) && nrow(mem)) {
+    ids <- intersect(unique(mem$feature_id), rownames(obj@expression_data))
+    ex <- viz_intensity(obj, ids)
+    # Scale each feature to its 99th percentile so no single ion dominates the module mean.
+    s <- apply(ex, 1L, function(v) { h <- stats::quantile(v[v > 0], 0.99, names = FALSE); if (is.finite(h) && h > 0) h else 1 })
+    ex <- pmin(ex / s, 1)
+    out$modules <- lapply(split(mem$feature_id, mem$cluster_id), function(f) {
+      f <- intersect(f, rownames(ex))
+      list(n = length(f), data = viz_encode(g, colMeans(ex[f, , drop = FALSE])))
+    })
+  }
+  if (length(setdiff(names(out), c("width", "height", "x0", "y0", "encoding")))) {
+    add_json(m, outdir, "viz.json", out, "Spatial data for charts")
+    m$files[[length(m$files)]]$kind <- "viz"
+  }
+  invisible()
+}
+
 write_outputs <- function(res, step, to, outdir, pipeline) {
   dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
   m <- new_manifest(step, to)
@@ -315,6 +411,7 @@ write_outputs <- function(res, step, to, outdir, pipeline) {
       add_json(m, outdir, paste0("evidence/", cid, ".json"), views[[cid]], paste("Evidence, module", cid)))
     else skip(m, "evidence/", "no evidence views")
   }
+  guard("viz.json", write_viz(m, outdir, obj, res, ran, regions, exclude))
   m
 }
 

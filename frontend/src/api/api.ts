@@ -39,7 +39,7 @@ export function toApiError(e: unknown): ApiError {
 }
 
 const METHODS = [
-  'ListProjects', 'GetProject', 'CreateProject', 'RenameProject', 'DeleteProject', 'AddData', 'ImportLabels',
+  'ListProjects', 'GetProject', 'CreateProject', 'CreateDemoProject', 'RenameProject', 'DeleteProject', 'AddData', 'ImportLabels',
   'SaveParams', 'RunSteps', 'StopRun', 'ListTools', 'InstallTool', 'UninstallTool', 'CancelToolJob', 'LaunchShiny',
   'StopShiny', 'ListRuns', 'GetRunLog', 'GetResult', 'GetSettings', 'SaveSettings', 'Env',
 ] as const satisfies readonly (keyof Backend)[];

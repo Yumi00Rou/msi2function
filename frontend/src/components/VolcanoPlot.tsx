@@ -57,14 +57,14 @@ export function VolcanoPlot({ columns, rows, reference, comparison, t }: { colum
         <line x1={sx(FC_CUT)} x2={sx(FC_CUT)} y1={T} y2={T + ph} stroke="var(--color-faint)" strokeDasharray="4 3" />
         {/* points */}
         {ns.map((p) => <circle key={p.id} cx={sx(p.fc)} cy={sy(p.y)} r={2.6} fill="none" stroke="var(--color-dis)" strokeWidth={0.9} />)}
-        {dn.map((p) => <rect key={p.id} x={sx(p.fc) - 3.5} y={sy(p.y) - 3.5} width={7} height={7} rx={1} fill="var(--color-ink-2)" stroke="var(--color-bg)" strokeWidth={1}><title>{`${p.id} · log2FC ${p.fc}`}</title></rect>)}
-        {up.map((p) => <circle key={p.id} cx={sx(p.fc)} cy={sy(p.y)} r={4} fill="var(--color-run)" stroke="var(--color-bg)" strokeWidth={1}><title>{`${p.id} · log2FC ${p.fc}`}</title></circle>)}
+        {dn.map((p) => <circle key={p.id} cx={sx(p.fc)} cy={sy(p.y)} r={4} fill="var(--c1)" stroke="var(--color-bg)" strokeWidth={1}><title>{`${p.id} · log2FC ${p.fc}`}</title></circle>)}
+        {up.map((p) => <circle key={p.id} cx={sx(p.fc)} cy={sy(p.y)} r={4} fill="var(--c2)" stroke="var(--color-bg)" strokeWidth={1}><title>{`${p.id} · log2FC ${p.fc}`}</title></circle>)}
         <text x={L + pw / 2} y={H - 4} fontSize={12} textAnchor="middle" fill="var(--color-ink-3)">{`log2FC (${comparison} / ${reference})`}</text>
         <text x={14} y={T + ph / 2} fontSize={12} textAnchor="middle" fill="var(--color-ink-3)" transform={`rotate(-90 14 ${T + ph / 2})`}>{t('axP')}</text>
       </svg>
       <div className="flex flex-wrap items-center justify-center" style={{ gap: '8px 20px', fontSize: 12.5, color: 'var(--color-ink-3)' }}>
-        <span className="inline-flex items-center gap-2"><span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--color-run)' }} />{t('higherIn', { r: comparison })} · {up.length}</span>
-        <span className="inline-flex items-center gap-2"><span style={{ width: 10, height: 10, background: 'var(--color-ink-2)', borderRadius: 1 }} />{t('higherIn', { r: reference })} · {dn.length}</span>
+        <span className="inline-flex items-center gap-2"><span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--c2)' }} />{t('higherIn', { r: comparison })} · {up.length}</span>
+        <span className="inline-flex items-center gap-2"><span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--c1)' }} />{t('higherIn', { r: reference })} · {dn.length}</span>
         <span className="inline-flex items-center gap-2"><span style={{ width: 8, height: 8, borderRadius: '50%', border: '1px solid var(--color-dis)' }} />{t('notSig')} · {ns.length}</span>
       </div>
       <span className="mut" style={{ fontSize: 12 }}>{t('volNote', { n: rows.length })}</span>

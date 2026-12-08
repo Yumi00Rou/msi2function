@@ -247,6 +247,7 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
       const p = findP(id);
       return p ? later(p) : fail(err('This project no longer exists.', `mock: project ${id} not found`));
     },
+    CreateDemoProject: () => fail(err('The demo needs the desktop app.', 'mock: CreateDemoProject runs in Go')),
     CreateProject: (name, desc) => {
       const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
       let id = base;
