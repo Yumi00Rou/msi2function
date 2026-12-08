@@ -1,0 +1,200 @@
+# Build the macOS app and DMG on every push to main (and by hand).
+#
+#   env-lock  Solve tools/msidataset/environment.yml for osx-arm64 (the M0
+#             dry-run, guide 7.4), export the explicit lock file, install the
+#             vendored R packages and run steps 01-03 on the bundled example.
+#   app       Build the universal .app, bundle micromamba, tools/ and the lock,
+#             sign, make the DMG and upload it as a workflow artifact.
+#
+# Signing: when the secrets below exist the app is signed with the lab's
+# Developer ID and the DMG is notarized and stapled. Without them the app is
+# signed ad hoc; first launch then needs right-click > Open (docs/MAC_BUILD_ZH.md).
+#   MACOS_CERT_P12_BASE64, MACOS_CERT_PASSWORD, MACOS_SIGN_IDENTITY
+#   ASC_API_KEY_P8_BASE64, ASC_API_KEY_ID, ASC_API_ISSUER
+name: macos-build
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: "1.26.x"          # wails v2.17.1 requires Go >= 1.26
+  NODE_VERSION: "20"
+  WAILS_VERSION: "v2.17.1"
+  MICROMAMBA_VERSION: "2.3.0-1"
+
+jobs:
+  env-lock:
+    runs-on: macos-14            # Apple Silicon
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get micromamba
+        run: |
+          set -euo pipefail
+          base="https://github.com/mamba-org/micromamba-releases/releases/download/${MICROMAMBA_VERSION}"
+          curl -fsSL -o "$RUNNER_TEMP/micromamba" "$base/micromamba-osx-arm64"
+          chmod +x "$RUNNER_TEMP/micromamba"
+          "$RUNNER_TEMP/micromamba" --version
+
+      - name: Solve and create the environment (osx-arm64 dry-run)
+        run: |
+          set -euo pipefail
+          export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba"
+          MM="$RUNNER_TEMP/micromamba"
+          "$MM" create -y -p "$RUNNER_TEMP/env" -f tools/msidataset/environment.yml
+          mkdir -p lock
+          "$MM" env export -p "$RUNNER_TEMP/env" --explicit --md5 > lock/conda-osx-arm64.lock
+          grep -E "r-base|cardinal|complexheatmap" lock/conda-osx-arm64.lock | sed 's/#.*//' | head -20
+          wc -l lock/conda-osx-arm64.lock
+
+      - name: Install the vendored R packages
+        run: |
+          set -euo pipefail
+          export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba"
+          "$RUNNER_TEMP/micromamba" run -p "$RUNNER_TEMP/env" R CMD INSTALL --no-test-load \
+            tools/msidataset/vendor/massdataset_0.99.3.tar.gz \
+            tools/msidataset/vendor/msidataset_0.2.1.9000.tar.gz
+          "$RUNNER_TEMP/micromamba" run -p "$RUNNER_TEMP/env" Rscript -e \
+            'suppressPackageStartupMessages(library(msidataset)); cat("msidataset", as.character(packageVersion("msidataset")), "\n")'
+
+      - name: Smoke test, steps 01-03 on the demo data
+        run: |
+          set -euo pipefail
+          export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba"
+          D="$PWD/tools/msidataset/demo_negative"
+          W="$RUNNER_TEMP/smoke"; mkdir -p "$W"
+          cat > "$W/config.json" <<EOF
+          {"step": "s3", "to": "detect_de_features", "cache_dir": "$W/cache",
+           "pipeline": {"input": {"path": "$D/pixels.csv", "format": "csv", "mz": "$D/mz.tsv"},
+                        "labels": "$D/labels.tsv",
+                        "de": {"regions": ["cortex", "medulla"], "exclude": ["VESSEL"]},
+                        "ion_mode": "negative", "spectral": {"workers": 2}}}
+          EOF
+          "$RUNNER_TEMP/micromamba" run -p "$RUNNER_TEMP/env" Rscript tools/msidataset/run_stage.R \
+            --config "$W/config.json" --outdir "$W/out"
+          ls -la "$W/out"
+          head -5 "$W/out/de_features.tsv"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: conda-osx-arm64-lock
+          path: lock/conda-osx-arm64.lock
+
+  app:
+    needs: env-lock
+    runs-on: macos-14
+    timeout-minutes: 60
+    env:
+      HAS_CERT: ${{ secrets.MACOS_CERT_P12_BASE64 != '' }}
+      HAS_NOTARY: ${{ secrets.ASC_API_KEY_P8_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Go vet and unit tests
+        run: |
+          go vet ./internal/...
+          go test ./internal/...
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: conda-osx-arm64-lock
+          path: tools/msidataset/locks
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}
+
+      - name: Build universal app
+        run: wails build -platform darwin/universal -clean
+
+      - name: Bundle micromamba and tools into Contents/Resources
+        run: |
+          set -euo pipefail
+          APP=build/bin/MSI2Function.app
+          RES="$APP/Contents/Resources"
+          mkdir -p "$RES/bin" "$RES/tools"
+          base="https://github.com/mamba-org/micromamba-releases/releases/download/${MICROMAMBA_VERSION}"
+          curl -fsSL -o mm-arm64 "$base/micromamba-osx-arm64"
+          curl -fsSL -o mm-x64   "$base/micromamba-osx-64"
+          lipo -create mm-arm64 mm-x64 -output "$RES/bin/micromamba"
+          chmod +x "$RES/bin/micromamba"
+          # run_stage.R, locks/, vendor/*.tar.gz, demo data -> copied to <data root>/tools on install
+          rsync -a --exclude 'example_full' --exclude '*.R.bak' tools/msidataset "$RES/tools/"
+          du -sh "$APP"
+
+      - name: Sign with Developer ID
+        if: env.HAS_CERT == 'true'
+        env:
+          P12: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          ID: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          set -euo pipefail
+          KC="$RUNNER_TEMP/build.keychain-db"
+          KC_PW="$(openssl rand -hex 16)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KC_PW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PW" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PW" "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          APP=build/bin/MSI2Function.app
+          # inside out, never --deep
+          codesign --force --options runtime --timestamp --sign "$ID" "$APP/Contents/Resources/bin/micromamba"
+          codesign --force --options runtime --timestamp --entitlements build/darwin/entitlements.plist --sign "$ID" "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: Sign ad hoc (no Developer ID secrets yet)
+        if: env.HAS_CERT != 'true'
+        run: |
+          set -euo pipefail
+          APP=build/bin/MSI2Function.app
+          codesign --force --sign - "$APP/Contents/Resources/bin/micromamba"
+          codesign --force --sign - --entitlements build/darwin/entitlements.plist "$APP"
+          codesign --verify --verbose=2 "$APP"
+
+      - name: Make DMG
+        run: |
+          set -euo pipefail
+          VER="$(node -p "require('./wails.json').info.productVersion")-$(git rev-parse --short HEAD)"
+          mkdir -p dmg && cp -R build/bin/MSI2Function.app dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname "MSI2Function" -srcfolder dmg -ov -format UDZO "MSI2Function-${VER}-macos.dmg"
+          echo "DMG=MSI2Function-${VER}-macos.dmg" >> "$GITHUB_ENV"
+          ls -la MSI2Function-*.dmg
+
+      - name: Sign, notarize and staple the DMG
+        if: env.HAS_CERT == 'true' && env.HAS_NOTARY == 'true'
+        env:
+          ID: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          KEY_B64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          codesign --force --timestamp --sign "$ID" "$DMG"
+          echo "$KEY_B64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          xcrun notarytool submit "$DMG" --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$KEY_ID" --issuer "$ISSUER" --wait
+          xcrun stapler staple "$DMG"
+          spctl -a -vvv -t install "$DMG"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MSI2Function-macos-dmg
+          path: MSI2Function-*-macos.dmg
+          retention-days: 30
