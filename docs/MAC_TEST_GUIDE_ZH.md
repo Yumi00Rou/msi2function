@@ -28,7 +28,18 @@ curl -sI https://conda.anaconda.org | head -1   # 能联网
 
 ## 2. 拿到 App
 
-### 2A. 下载 CI 构建的 DMG（首选）
+### 2-0. 从 Hugging Face 下载（最简单）
+
+私有数据集仓库 `NanyangTechnologicalUniversity/msi2function` 里有 DMG、参考资源包和示例数据。需要用户的 Hugging Face 账号有该仓库的读权限，并在 Mac 上登录（`pip install -U huggingface_hub && hf auth login`，token 由用户自己输入）：
+
+```bash
+hf download NanyangTechnologicalUniversity/msi2function --repo-type dataset --local-dir ~/Downloads/m2f
+ls ~/Downloads/m2f/app ~/Downloads/m2f/reference ~/Downloads/m2f/demo
+```
+
+`app/MSI2Function-0.1.0-a4b060e-macos.dmg` 的 SHA-256 是 `850b16a9a5c8de7731f1391ade224f454149c17aa3c5d8d6231f95c63c5e0c3a`。下载后跳到 2A 的「安装」部分，并跳过第 3 节的下载，参考资源包已经在 `~/Downloads/m2f/reference/` 里。
+
+### 2A. 下载 CI 构建的 DMG
 
 ```bash
 gh auth status || gh auth login          # 需要用户登录 GitHub
