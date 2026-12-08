@@ -47,19 +47,36 @@ jobs:
           set -euo pipefail
           export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba"
           MM="$RUNNER_TEMP/micromamba"
-          "$MM" create -y -p "$RUNNER_TEMP/env" -f tools/msidataset/environment.yml
+          # Logs need a GitHub login; on failure also print the solver's last
+          # lines as annotations, which anyone can read on the run page.
+          if ! "$MM" create -y -p "$RUNNER_TEMP/env" -f tools/msidataset/environment.yml > "$RUNNER_TEMP/solve.log" 2>&1; then
+            cat "$RUNNER_TEMP/solve.log"
+            grep -v '^[[:space:]]*$' "$RUNNER_TEMP/solve.log" | tail -n 25 | while IFS= read -r l; do echo "::error title=env solve::$l"; done
+            exit 1
+          fi
+          tail -n 20 "$RUNNER_TEMP/solve.log"
           mkdir -p lock
           "$MM" env export -p "$RUNNER_TEMP/env" --explicit --md5 > lock/conda-osx-arm64.lock
           grep -E "r-base|cardinal|complexheatmap" lock/conda-osx-arm64.lock | sed 's/#.*//' | head -20
           wc -l lock/conda-osx-arm64.lock
 
+      # Upload the lock as soon as the solve works, even if a later check fails.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: conda-osx-arm64-lock
+          path: lock/conda-osx-arm64.lock
+
       - name: Install the vendored R packages
         run: |
           set -euo pipefail
           export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba"
-          "$RUNNER_TEMP/micromamba" run -p "$RUNNER_TEMP/env" R CMD INSTALL --no-test-load \
+          if ! "$RUNNER_TEMP/micromamba" run -p "$RUNNER_TEMP/env" R CMD INSTALL --no-test-load \
             tools/msidataset/vendor/massdataset_0.99.3.tar.gz \
-            tools/msidataset/vendor/msidataset_0.2.1.9000.tar.gz
+            tools/msidataset/vendor/msidataset_0.2.1.9000.tar.gz > "$RUNNER_TEMP/rinstall.log" 2>&1; then
+            cat "$RUNNER_TEMP/rinstall.log"
+            grep -iE "error|missing|not available|dependenc" "$RUNNER_TEMP/rinstall.log" | tail -n 15 | while IFS= read -r l; do echo "::error title=R install::$l"; done
+            exit 1
+          fi
           "$RUNNER_TEMP/micromamba" run -p "$RUNNER_TEMP/env" Rscript -e \
             'suppressPackageStartupMessages(library(msidataset)); cat("msidataset", as.character(packageVersion("msidataset")), "\n")'
 
@@ -76,18 +93,19 @@ jobs:
                         "de": {"regions": ["cortex", "medulla"], "exclude": ["VESSEL"]},
                         "ion_mode": "negative", "spectral": {"workers": 2}}}
           EOF
-          "$RUNNER_TEMP/micromamba" run -p "$RUNNER_TEMP/env" Rscript tools/msidataset/run_stage.R \
-            --config "$W/config.json" --outdir "$W/out"
+          if ! "$RUNNER_TEMP/micromamba" run -p "$RUNNER_TEMP/env" Rscript tools/msidataset/run_stage.R \
+            --config "$W/config.json" --outdir "$W/out" > "$W/smoke.log" 2>&1; then
+            cat "$W/smoke.log"
+            tail -n 15 "$W/smoke.log" | while IFS= read -r l; do echo "::error title=smoke::$l"; done
+            exit 1
+          fi
+          grep -v PROGRESS "$W/smoke.log" | tail -n 5
           ls -la "$W/out"
           head -5 "$W/out/de_features.tsv"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: conda-osx-arm64-lock
-          path: lock/conda-osx-arm64.lock
-
   app:
     needs: env-lock
+    if: ${{ !cancelled() }}      # build the DMG even if env-lock failed (then without a lock file)
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -112,9 +130,15 @@ jobs:
           go test ./internal/...
 
       - uses: actions/download-artifact@v4
+        id: lock
+        continue-on-error: true      # missing when the env solve failed
         with:
           name: conda-osx-arm64-lock
           path: tools/msidataset/locks
+
+      - name: Warn when no lock file is bundled
+        if: steps.lock.outcome != 'success'
+        run: echo "::warning title=No lock file::env solve failed; this DMG cannot install the analysis environment yet."
 
       - name: Install Wails CLI
         run: go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}
