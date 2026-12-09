@@ -46,7 +46,11 @@ mt_load <- function(path, cache_dir = NULL, tolerance_ppm = 10, freq_min = 0.01,
   if (is.null(peaks)) {
     progress(0.3, "peaks")
     bp <- if (workers > 1L) BiocParallel::SnowParam(workers = workers) else BiocParallel::SerialParam()
-    pk <- if (isTRUE(centroided(x))) {
+    pk <- if (isTRUE(centroided(x)) && is(x, "MSImagingExperiment")) {
+      # continuous + centroided: every pixel already shares one peak list
+      featureData(x)$freq <- as.numeric(rowMeans(as.matrix(spectra(x)) > 0))
+      x
+    } else if (isTRUE(centroided(x))) {
       peakAlign(x, tolerance = tolerance_ppm, units = "ppm", BPPARAM = bp)
     } else {
       peakProcess(x, SNR = 3, tolerance = tolerance_ppm, units = "ppm", BPPARAM = bp)
