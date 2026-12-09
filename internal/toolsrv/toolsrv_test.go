@@ -29,11 +29,11 @@ func TestBlocksAndCode(t *testing.T) {
 	if got := rCells([]any{5.0, 1.0, 2.0, 3.0, 9.0, 10.0}); got != "c(1:3, 5, 9:10)" {
 		t.Errorf("rCells = %s", got)
 	}
-	code, err := Code(src, `C:\data\a.imzML`, "diff", json.RawMessage(`{"cells_a":[1,2,3],"cells_b":[7,8],"method":"t","fc":1,"padj":0.05,"top_n":30}`))
+	code, err := Code(src, "/data/a.imzML", "diff", json.RawMessage(`{"cells_a":[1,2,3],"cells_b":[7,8],"method":"t","fc":1,"padj":0.05,"top_n":30}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`ds <- mt_load("C:/data/a.imzML")`, "cells_a <- c(1:3)", "cells_b <- c(7:8)",
+	for _, want := range []string{`ds <- mt_load("/data/a.imzML")`, "cells_a <- c(1:3)", "cells_b <- c(7:8)",
 		`res <- mt_diff(ds, cells_a, cells_b, method = "t", fc = 1, padj = 0.05, top_n = 30L)`, "mt_diff <- function("} {
 		if !strings.Contains(code, want) {
 			t.Errorf("code lacks %q", want)
