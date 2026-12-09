@@ -30,7 +30,7 @@ const en = {
   system: 'System', oneRunning: '1 task running · {n}',
   noTasks: 'No tasks running', memory: 'Memory', platform: 'Platform', dataRoot: 'Data root',
   localLine: 'Runs on this computer. Your data is never uploaded.', 
-  cName: 'Name', cData: 'Data', cStatus: 'Status', open: 'Open', nFiles: '{n} files', noData: 'No data', stepsDone: '{a} of {b} steps done',
+  cName: 'Name', cData: 'Data', cStatus: 'Status', open: 'Open', nFiles: '{n} files', nFile1: '1 file', noData: 'No data', stepsDone: '{a} of {b} steps done',
   // projects
   filter: 'Filter by name', nProjects: '{n} projects',
   cDesc: 'Description', cCreated: 'Created', details: 'Details', location: 'Location', rename: 'Rename', del: 'Delete',
@@ -43,7 +43,7 @@ const en = {
   ntNeedData: 'This project has no data yet. Add an .imzML with its .ibd to start.', ntHasData: 'Data: {f}', ntReady: 'Ready to run.',
   ntDone: 'Finished. Results are saved in the project folder.', ntStale: 'Data or a parameter changed after this step ran. Run it again to update the result.',
   ntOff: 'This step is not in the run plan.', ntWait: 'Step {n} must finish first.', ntInsufficient: 'Finished, but no features were left for the next step ({r}). Try other regions or a different ion mode.',
-  ntFailed: '{n} could not finish.', ntFailedD: 'msidataset stopped with an error. The log below shows its last message.', ntStopped: 'Stopped before finishing. Run the step again to continue.',
+  ntFailed: '{n} could not finish.', ntStopped: 'Stopped before finishing. Run the step again to continue.',
   ntTool: 'The msidataset analysis environment is not installed.', needRef: 'Reference resources needed',
   needRefD: 'Steps 04–06 need the msidataset reference resources (spectral libraries, vector library and pathway files). Steps 01–03 run without them. Choose the msidataset-reference-*.tar.gz file once; later runs reuse it. The first step-04 run after installing recomputes 01–03 in the background.',
   needHFToken: 'Downloading the reference pack needs a Hugging Face token with access to the repo. Enter it in Preferences → Data and storage, or choose a local file there.', openPrefs: 'Open Preferences', hfToken: 'Hugging Face token', hfTokenHint: 'Read token from huggingface.co/settings/tokens with access to the NanyangTechnologicalUniversity/msi2function repo. Stored only on this computer and sent only to huggingface.co.', hfSaved: 'Token saved (Hugging Face user {u}).', hfFrom_app: 'Saved in SpatialMetabo', hfFrom_env: 'From $HF_TOKEN', 'hfFrom_hf-cli': 'From `hf auth login`', hfNone: 'No token', save: 'Save', remove: 'Remove', checking: 'Checking…',

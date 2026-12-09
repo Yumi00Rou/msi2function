@@ -12,7 +12,7 @@ export function Header() {
   const { s, t } = useApp();
   const mac = s.env?.platform === 'darwin';
   const cur = store.current;
-  const inProject = s.page === 'workflow' && cur;
+  const inProject = s.page === 'workflow' && s.wfProject && cur;
   return (
     <header className="topbar drag">
       <nav className="crumb" aria-label="Breadcrumb">

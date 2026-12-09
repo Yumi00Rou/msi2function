@@ -129,9 +129,7 @@ function StepInputs({ p, step, onLog }: { p: Project; step: StepId; onLog: () =>
         <div className="alert" role="alert">
           <b style={{ color: 'var(--color-err)' }}>{t('ntFailed', { n: t(step) })}</b>
           <span>{errMsg ?? t('errFallback')}</span>
-          <span className="mut">{t('ntFailedD')}{rec?.exit != null ? ` · ${t('exitCode')} ${rec.exit}` : ''}</span>
           <div className="flex flex-wrap gap-2" style={{ paddingTop: 6 }}>
-            <button className="btn" disabled={!!store.blocker(p, step)} onClick={() => void store.runSteps([step])}>{t('rerunStep')}</button>
             <button className="btn q" onClick={() => store.copy(`${t(step)} · run ${rec?.lastRun ?? ''} · exit ${rec?.exit ?? ''}
 ERROR: ${errMsg ?? ''}`)}>{t('copyError')}</button>
             <button className="btn q" onClick={onLog}>{t('viewLog')}</button>
@@ -169,7 +167,7 @@ ERROR: ${errMsg ?? ''}`)}>{t('copyError')}</button>
             )}
           </div>
           <div className="flex min-w-0 flex-col gap-1" style={{ flex: '1 1 260px' }}>
-            <div className="flex gap-2.5"><span className="mut" style={{ fontSize: 12 }}>{t('dataInProject')}</span><span style={{ flex: '1 1 auto' }} /><span className="mut" style={{ fontSize: 12 }}>{t('nFiles', { n: p.data?.files.length ?? 0 })}</span></div>
+            <div className="flex gap-2.5"><span className="mut" style={{ fontSize: 12 }}>{t('dataInProject')}</span><span style={{ flex: '1 1 auto' }} /><span className="mut" style={{ fontSize: 12 }}>{(p.data?.files.length ?? 0) === 1 ? t('nFile1') : t('nFiles', { n: p.data?.files.length ?? 0 })}</span></div>
             <div style={{ maxHeight: 150, overflow: 'auto', borderTop: '1px solid var(--color-hov)' }}>
               {(p.data?.files ?? []).map((f) => (
                 <div key={f} className="flex gap-2.5" style={{ padding: '7px 0', borderBottom: '1px solid var(--color-hov)', fontSize: 12.5 }}>
@@ -234,7 +232,8 @@ function ProjectPicker() {
                   return <i key={id} className={st === 'done' ? 'done' : st === 'failed' ? 'bad' : st === 'running' ? 'run' : ''} />;
                 })}
               </div>
-              <h3 className="ell" style={{ maxWidth: '100%' }}>{p.name}</h3>
+              <h3 className="ell" style={{ maxWidth: '100%' }} title={p.name}>{p.name}</h3>
+              {s.job?.projectId === p.id && <span className="st running" style={{ position: 'absolute', top: 22, right: 22 }}><i />{t('st_running')}</span>}
               <p>{t('modifiedAt', { d: fmtDate(p.modified ?? p.created) })} · {t('stepsDone', { a: done, b: 6 })}</p>
             </button>
           );
@@ -365,7 +364,7 @@ export function Workflow() {
     if (lastRun) void store.loadRunLog(lastRun);
   }, [lastRun]);
 
-  if (!p) return <ProjectPicker />;
+  if (!p || !s.wfProject) return <ProjectPicker />;
 
   const job = s.job && s.job.projectId === p.id ? s.job : null;
   const st = store.stepStatus(p, step);

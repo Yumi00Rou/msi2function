@@ -105,6 +105,9 @@ export interface AppState {
   hfToken: HFTokenInfo | null;
   /** Sidebar storage block and project sizes (null until computed). */
   storage: StorageInfo | null;
+  /** Workflow shows the open project (true) or the project cards (false). The open
+   *  project and any running job stay in memory either way. */
+  wfProject: boolean;
   /** Tools: shared dataset, load progress, running tool and cross-tool hand-offs. */
   tds: ToolsDataset | null;
   tdsPath: string;
@@ -166,6 +169,7 @@ export class AppStore {
     projPick: null,
     hfToken: null,
     storage: null,
+    wfProject: false,
     tds: null,
     tdsPath: '',
     tLoad: null,
@@ -389,7 +393,8 @@ export class AppStore {
   // ---------------------------------------------------------------- navigation
   go(page: PageId) {
     if (window.location.hash !== `#/${page}`) window.location.hash = `#/${page}`;
-    this.set({ page, palette: false, projMenu: false });
+    // Workflow always opens on the project cards; openProject/openStep then show the project.
+    this.set(page === 'workflow' ? { page, palette: false, projMenu: false, wfProject: false } : { page, palette: false, projMenu: false });
   }
   selectStep(id: StepId) {
     const pid = this.state.currentId;
@@ -401,6 +406,7 @@ export class AppStore {
   openStep(projectId: string, id: StepId) {
     this.set((s) => ({ currentId: projectId, selStep: { ...s.selStep, [projectId]: id } }));
     this.go('workflow');
+    this.set({ wfProject: true });
     const lr = this.current?.steps[id]?.lastRun;
     if (lr) void this.loadRunLog(lr);
   }
@@ -412,6 +418,7 @@ export class AppStore {
     if (!p) return;
     this.set({ currentId: id, projMenu: false, palette: false });
     if (page) this.go(page);
+    this.set({ wfProject: true });
   }
   // ---------------------------------------------------------------- appearance
   private themeMq: MediaQueryList | null = null;
@@ -535,9 +542,9 @@ export class AppStore {
     }
   }
 
-  /** Leaves the current project: Workflow shows the project picker. */
+  /** Workflow overview (project cards). The open project and a running job are kept. */
   closeProject() {
-    this.set({ currentId: null, projMenu: false });
+    this.set({ projMenu: false });
     this.go('workflow');
   }
   async chooseFolder(title: string): Promise<string> {
@@ -561,6 +568,7 @@ export class AppStore {
       const p = await api.CreateProject(name, location);
       this.set((s) => ({ projects: [...s.projects, p], currentId: p.id, dialog: null, projPick: p.id, selStep: { ...s.selStep, [p.id]: 's1' } }));
       this.go('workflow');
+      this.set({ wfProject: true });
       void this.refreshStorage();
     } catch (e) {
       this.fail(e);

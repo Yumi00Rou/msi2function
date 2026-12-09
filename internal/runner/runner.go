@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"sync"
 	"time"
 
@@ -418,6 +419,8 @@ func (r *Runner) runStep(j *job, stepID string, env EnvInfo) (status string) {
 	stdout.Flush()
 	stderr.Flush()
 	th.Flush()
+	// The exit code lives in the log (the UI's error box shows only the message).
+	logLine("[run_stage.R] exit code "+strconv.Itoa(exit), true)
 
 	j.mu.Lock()
 	j.cur = nil
