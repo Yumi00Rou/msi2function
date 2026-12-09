@@ -177,6 +177,8 @@ a {
   .crumb { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 14px; color: var(--color-mute); }
   .crumb svg { width: 15px; height: 15px; flex: none; }
   .crumb b { color: var(--color-ink); font-weight: 550; }
+  .crumb > button, .crumb > b, .crumb > span { white-space: nowrap; flex: none; }
+  .crumb > .ell { flex: 0 1 auto; }
   .local-label { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--color-mute); white-space: nowrap; }
   .sdot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-pri); display: inline-block; flex: none; }
   .eyebrow { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; color: var(--color-mute); font-weight: 550; }
@@ -334,3 +336,89 @@ a {
 /* Wails: the header drags the window; controls inside it do not. */
 .drag { --wails-draggable: drag; }
 .drag input, .drag select { --wails-draggable: no-drag; }
+
+/* Workflow page in the TidyMass analysis layout (2026-12-09). */
+@layer components {
+  .wf-guide { display: grid; grid-template-columns: minmax(200px, 1fr) auto; gap: 14px 24px; align-items: center; padding: 16px 20px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-side); }
+  .wf-guide strong { font-size: 14px; color: var(--color-ink); }
+  .wf-guide p { margin: 4px 0 0; font-size: 13px; line-height: 1.6; color: var(--color-mute); }
+  .wf-guide .analysis-actions { justify-content: flex-end; }
+  .wf-progress { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+  .wf-pill { display: inline-flex; align-items: center; border: 1px solid var(--color-line); border-radius: 7px; background: var(--color-bg); }
+  .wf-pill > button { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 6px 0 11px; border: 0; background: none; color: var(--color-ink); font-size: 13px; cursor: pointer; }
+  .wf-pill > button > .n { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--color-side); color: var(--color-mute); font-size: 11px; }
+  .wf-pill > button > .n svg { width: 12px; height: 12px; }
+  .wf-pill.done > button > .n { background: var(--color-pri); color: #fff; }
+  .wf-pill.running > button > .n { background: var(--color-run); color: #fff; animation: pulse 1.4s ease-in-out infinite; }
+  .wf-pill.failed > button > .n { background: var(--color-err); color: #fff; }
+  .wf-pill.chosen { border-color: var(--color-pri); box-shadow: 0 0 0 1px var(--color-pri); }
+  .wf-pill.chosen > button { color: var(--color-pri); font-weight: 600; }
+  .wf-pill.off > button { color: var(--color-mute); }
+  .wf-pill > label { display: flex; align-items: center; padding: 0 10px 0 4px; height: 32px; border-left: 1px solid var(--color-line-2); }
+  .wf-pill > label input { width: 13px; height: 13px; accent-color: var(--color-pri); cursor: pointer; }
+
+  .analysis-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .analysis-heading h1 { display: flex; align-items: center; gap: 14px; margin: 0; font-size: 25px; font-weight: 600; color: var(--color-ink); }
+  .analysis-heading h1 .st { font-size: 13px; font-weight: normal; }
+  .analysis-heading p { margin: 9px 0 0; font-size: 14px; color: var(--color-mute); }
+  .analysis-heading .eyebrow { margin-bottom: 10px; }
+  .analysis-heading .eyebrow .slash { color: var(--color-line); margin: 0 2px; }
+  .analysis-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+  .analysis-layout { display: grid; grid-template-columns: minmax(0, 1fr) 14px var(--panel-width, 320px); align-items: start; }
+  .analysis-layout.collapsed { grid-template-columns: minmax(0, 1fr); }
+  @media (max-width: 1100px) {
+    .analysis-layout, .analysis-layout.collapsed { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    .panel-resize { display: none; }
+  }
+  .panel-resize { align-self: stretch; display: flex; justify-content: center; cursor: col-resize; touch-action: none; }
+  .panel-resize > span { width: 2px; margin: 0 6px; border-radius: 1px; background: transparent; transition: background .15s; }
+  .panel-resize:hover > span, .panel-resize:focus-visible > span { background: var(--color-line); }
+  .panel-resize:focus-visible { outline: none; }
+
+  .results-panel { min-width: 0; min-height: 545px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-bg); overflow: hidden; }
+  .dataset-bar { display: flex; align-items: center; gap: 12px; padding: 18px 21px; border-bottom: 1px solid var(--color-line-2); color: var(--color-pri); }
+  .dataset-bar > svg { width: 18px; height: 18px; flex: none; }
+  .dataset-bar strong { display: block; font-size: 14px; font-weight: 550; color: var(--color-ink); }
+  .dataset-bar div > span { display: block; margin-top: 4px; font-size: 13px; color: var(--color-mute); }
+  .dataset-bar > .pill { margin-left: auto; flex: none; }
+  .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 19px 21px; border-bottom: 1px solid var(--color-line-2); }
+  .metrics > div { min-width: 0; padding: 0 14px; border-right: 1px solid var(--color-line-2); }
+  .metrics > div:first-child { padding-left: 0; }
+  .metrics > div:last-child { border: 0; }
+  .metrics span { display: block; margin-bottom: 8px; font-size: 13px; color: var(--color-mute); }
+  .metrics strong { display: block; font-size: 22px; font-weight: 500; letter-spacing: -.4px; color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .metrics em { margin-left: 3px; font-size: 14px; font-style: normal; color: var(--color-mute); }
+  .step-inputs { padding-top: 16px; border-bottom: 1px solid var(--color-line-2); }
+  .step-inputs:empty { display: none; }
+  .tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; padding: 0 21px; border-bottom: 1px solid var(--color-line); }
+  .tabs > button { padding: 13px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--color-mute); font-size: 14px; cursor: pointer; }
+  .tabs > button:hover { color: var(--color-ink); }
+  .tabs > button.chosen { color: var(--color-pri); border-color: var(--color-acc); font-weight: 600; }
+  .tabs-spacer { flex: 1 1 auto; }
+  .tabs > .mut { font-size: 12.5px; }
+  .empty-state { padding: 56px 24px; text-align: center; color: var(--color-mute); font-size: 14px; }
+
+  .parameters { position: sticky; top: 16px; min-width: 0; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-bg); overflow: hidden; }
+  .parameters-heading { display: flex; align-items: center; gap: 9px; padding: 17px 18px; border-bottom: 1px solid var(--color-line-2); color: var(--color-mute); }
+  .parameters-heading svg { width: 17px; height: 17px; flex: none; }
+  .parameters-heading h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-ink); }
+  .parameters-heading > span { margin-left: auto; font-size: 12px; }
+  .parameter-content { max-height: calc(100vh - 260px); min-height: 220px; overflow: auto; padding: 18px; }
+  .parameter-content .fl { padding: 0 0 18px; font-size: 13px; }
+  .parameter-content .fl > span:first-child { color: var(--color-ink); font-weight: 500; }
+  .info-note { margin-bottom: 18px; padding: 11px 12px; border: 1px solid var(--color-line-2); border-radius: 6px; background: var(--color-side); color: var(--color-mute); font-size: 13px; line-height: 1.7; }
+  .parameter-footer { padding: 16px 18px; border-top: 1px solid var(--color-line-2); }
+  .parameter-footer .btn.p { width: 100%; justify-content: center; }
+  .parameter-footer > span { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 11px; font-size: 12px; color: var(--color-mute); }
+  .parameter-footer > span svg { width: 12px; height: 12px; }
+
+  .taskbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 2px 2px; font-size: 13px; color: var(--color-mute); }
+  .taskbar > span, .taskbar > button { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; }
+  .taskbar > button { padding: 0; border: 0; background: none; color: var(--color-mute); cursor: pointer; }
+  .taskbar > button:hover { color: var(--color-ink); }
+  .taskbar > button.cancel { color: var(--color-err); }
+  .taskbar svg { width: 14px; height: 14px; }
+  .taskbar .sdot.pulsing { animation: pulse 1.4s ease-in-out infinite; }
+  .taskbar .sdot.off { background: var(--color-bd2); }
+}

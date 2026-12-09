@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { S6_K_RANGE, type Project, type StepId } from '../../api/types';
 import { store } from '../../store/store';
 import { useApp } from '../../store/useStore';
@@ -43,21 +44,22 @@ export function ParamPanel({ p, step }: { p: Project; step: StepId }) {
   const mut = { fontSize: 12 } as const;
 
   return (
-    <aside className="card" style={{ flex: '1 1 300px', maxWidth: 380 }} aria-label={t('parameters')}>
-      <div className="ch"><span className="h2">{t('parameters')}</span><span style={{ flex: '1 1 auto' }} /><span className="mut" style={{ fontSize: 12 }}>{`0${step.slice(1)} · ${t(step)}`}</span></div>
-      {locked && <div className="mut" style={{ padding: '10px 18px 0', fontSize: 12.5 }}>{t('paramsLocked')}</div>}
+    <aside className="parameters" aria-label={t('analysisSettings')}>
+      <div className="parameters-heading"><SlidersHorizontal /><h3>{t('analysisSettings')}</h3><span>{`0${step.slice(1)} · ${t(step)}`}</span></div>
+      <div className="parameter-content">
+      {locked ? <div className="info-note" role="status">{t('paramsLocked')}</div> : ['s2', 's4'].includes(step) && <div className="info-note">{t('draftNote')}</div>}
 
       {step === 's1' && (
         <>
           <div className="fl"><span>{t('dataFormat')}</span><span style={{ color: 'var(--color-ink)' }}>{p.data ? (p.data.format === 'imzml' ? 'imzML + ibd' : 'CSV') : '—'}</span></div>
           <div className="fl"><span>{t('cData')}</span><span style={{ color: 'var(--color-ink)' }}>{p.data ? `${p.data.files.length} · ${fmtBytes(p.data.bytes)}` : '—'}</span></div>
-          <div className="mut" style={{ padding: '4px 18px 8px', fontSize: 12.5 }}>{t('s1Hint')}</div>
+          <div className="mut" style={{ fontSize: 13, lineHeight: 1.7 }}>{t('s1Hint')}</div>
         </>
       )}
 
       {step === 's2' && (
         <>
-          {!p.labels && <div className="mut" style={{ padding: '14px 18px' }}>{t('ntNeedLabels')}</div>}
+          {!p.labels && <div className="mut" style={{ fontSize: 13 }}>{t('ntNeedLabels')}</div>}
           {p.labels && (
             <>
               <label className="fl"><span>{t('refRegion')}</span>
@@ -123,11 +125,13 @@ export function ParamPanel({ p, step }: { p: Project; step: StepId }) {
         </>
       )}
 
-      <div className="flex gap-2" style={{ padding: '14px 18px 16px', borderTop: '1px solid var(--color-line-2)', marginTop: 6 }}>
-        <button className="btn p" style={{ flex: '1 1 0', justifyContent: 'center' }} disabled={!canRun} title={why && why !== 'busy' ? why : undefined} onClick={() => void store.runSteps([step])}>
+      {['s2', 's4'].includes(step) && <button className="tbtn" style={{ fontSize: 13 }} disabled={locked} onClick={() => void store.resetParams(step)}>{t('resetDefaults')}</button>}
+      </div>
+      <div className="parameter-footer">
+        <button className="btn p" disabled={!canRun} title={why && why !== 'busy' ? why : undefined} onClick={() => void store.runSteps([step])}>
           {st === 'running' ? t('st_running') : isDone ? t('rerunStep') : t('runStep')}
         </button>
-        {['s2', 's4'].includes(step) && <button className="btn q" disabled={locked} onClick={() => void store.resetParams(step)}>{t('resetDefaults')}</button>}
+        <span><ShieldCheck />{t('autoSaved')}</span>
       </div>
     </aside>
   );

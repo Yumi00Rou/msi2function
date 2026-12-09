@@ -86,26 +86,22 @@ export function StepResult({ p, step }: { p: Project; step: StepId }) {
 
   if (!hasResult) {
     return (
-      <div style={{ borderTop: '1px solid var(--color-line-2)' }}>
-        <div className="mut" style={{ padding: '40px 18px 44px', textAlign: 'center' }}>{st === 'running' ? t('previewRunning') : t('previewEmpty')}</div>
-      </div>
+      <div className="empty-state">{st === 'running' ? t('previewRunning') : t('previewEmpty')}</div>
     );
   }
-  if (!manifest) return <div style={{ borderTop: '1px solid var(--color-line-2)' }}><Loading entry={mEntry} /></div>;
+  if (!manifest) return <Loading entry={mEntry} />;
 
   const note = step === 's3' || step === 's2' ? t('deNote', { a: p.params.s2.reference, b: p.params.s2.comparison }) : step === 's4' || step === 's5' ? (p.params.s4.ionMode === 'positive' ? t('posMode') : t('negMode')) : '';
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2.5" style={{ padding: '10px 18px', borderTop: '1px solid var(--color-line-2)' }}>
-        <div className="seg" role="tablist" aria-label={t('stepOutput')} style={{ flexWrap: 'wrap' }}>
-          {tabs.map((x) => (
-            <button key={x.k} role="tab" aria-selected={x.k === tab} className={x.k === tab ? 'on' : ''} onClick={() => store.setOutTab(p.id, step, x.k)}>{x.label}</button>
-          ))}
-        </div>
-        <span style={{ flex: '1 1 auto' }} />
-        <span className="mut" style={{ fontSize: 12.5 }}>{note}</span>
-        {adv && <span className="mut" style={{ fontSize: 12 }}>runs/{runId}/outputs</span>}
+      <div className="tabs" role="tablist" aria-label={t('stepOutput')}>
+        {tabs.map((x) => (
+          <button key={x.k} role="tab" aria-selected={x.k === tab} className={x.k === tab ? 'chosen' : ''} onClick={() => store.setOutTab(p.id, step, x.k)}>{x.label}</button>
+        ))}
+        <span className="tabs-spacer" />
+        <span className="mut">{note}</span>
+        {adv && <span className="mut">runs/{runId}/outputs</span>}
       </div>
       <ErrorBoundary resetKey={`${runId}|${tab}`} title={t('viewErr')} hint={t('viewErrHint')}>
       {tab === 'charts' && <StepCharts step={step} runId={runId!} p={p} evidenceNames={manifest.files.filter((f) => f.name.startsWith('evidence/')).map((f) => f.name)} />}

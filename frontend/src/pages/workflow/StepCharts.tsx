@@ -247,7 +247,7 @@ function S3({ runId, p }: { runId: string; p: Project }) {
           <Stat k={tr('deN')} v={`${nCmp + nRef}`} sub={`/ ${t.total}`} />
           <Stat k={tr('higherIn', { r: ref })} v={nRef} />
           <Stat k={tr('higherIn', { r: cmp })} v={nCmp} />
-          <Stat k={tr('tiles')} v={t.num('n_tiles')[0] ?? '—'} />
+          <Stat k={tr('tiles')} v={Number.isFinite(t.num('n_tiles')[0]) ? t.num('n_tiles')[0] : '—'} />
         </StatRow>
         <SplitBar parts={[{ label: tr('higherIn', { r: ref }), value: nRef, color: 'var(--c1)' }, { label: tr('higherIn', { r: cmp }), value: nCmp, color: 'var(--c2)' }]} />
       </ChartCard>
