@@ -23,6 +23,10 @@ msidataset:
   extra_patches:
     - file: msidataset-imzml-cardinalio.patch
       sha256: f62059d323700b377cc7205ec2facb9ee911b1ad9e3007fd9768939aa2fc33f5
+  # Both patches are on GitHub tidymass/msidataset main since 2026-12-09:
+  # 7a3f9ee (0.2.1.9000, msidataset-msi2function.patch) and ec36ecb (0.2.1.9001, imzML fix).
+  # R/, tests/, NAMESPACE and NEWS.md of ec36ecb equal vendor/msidataset_0.2.1.9001.tar.gz.
+  upstream_commit: ec36ecb
 
 massdataset:
   repo: https://github.com/tidymass/massdataset
