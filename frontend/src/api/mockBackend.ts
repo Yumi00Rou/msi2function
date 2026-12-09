@@ -270,6 +270,16 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
       if (!p) return fail(err('This project no longer exists.', `mock: ${id}`));
       return later(mockScript(p, [...STEP_IDS]), 80);
     },
+    SaveBinaryFile: async (name) => `C:\\Users\\you\\Downloads\\${name}`,
+    ToolsChooseData: () => fail(err('The Tools need the desktop app.', 'mock: no R worker')),
+    ToolsLoad: () => fail(err('The Tools need the desktop app.', 'mock: no R worker')),
+    ToolsCurrent: async () => ({ path: '', info: null }),
+    ToolsRun: () => fail(err('The Tools need the desktop app.', 'mock: no R worker')),
+    ToolsCancel: async () => {},
+    ToolsLog: async () => [],
+    ToolsCode: () => fail(err('The Tools need the desktop app.', 'mock: no R worker')),
+    ToolsLoadROIs: async () => [],
+    ToolsSaveROIs: async () => {},
     SaveTextFile: async (name) => `C:\\Users\\you\\Downloads\\${name}`,
     CreateProject: (name, location) => {
       const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';

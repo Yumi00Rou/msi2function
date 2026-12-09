@@ -126,7 +126,7 @@ s3–s5 差异特征为 0 时退出码仍是 0，manifest 里 `counts.de_feature
 
 ## 8. Go ⇄ 前端
 
-绑定方法（立即返回）：`ListProjects, GetProject, CreateProject, RenameProject, DeleteProject, OpenProjectFolder（在资源管理器 / 访达中打开项目文件夹）, ChooseFolder, StorageInfo（侧边栏存储块与各项目大小）, StepScript / PipelineScript（流程页 R 代码，与 run_stage.R 生成的 pipeline 列表逐项一致）, SaveTextFile, AddData, ImportLabels, SaveParams, RunSteps, StopRun, ListTools, InstallTool, UninstallTool, CancelToolJob, LaunchShiny, StopShiny, ListRuns, GetRunLog, GetResult, GetSettings, SaveSettings, Env`。
+绑定方法（立即返回）：`ListProjects, GetProject, CreateProject, RenameProject, DeleteProject, OpenProjectFolder（在资源管理器 / 访达中打开项目文件夹）, ChooseFolder, StorageInfo（侧边栏存储块与各项目大小）, StepScript / PipelineScript（流程页 R 代码，与 run_stage.R 生成的 pipeline 列表逐项一致）, SaveTextFile, SaveBinaryFile, ToolsChooseData / ToolsLoad / ToolsCurrent / ToolsRun / ToolsCancel / ToolsLog / ToolsCode / ToolsLoadROIs / ToolsSaveROIs（工具页：常驻 R 进程 tools/msidataset/tools_worker.R + msi_tools.R，事件 tools:progress）, AddData, ImportLabels, SaveParams, RunSteps, StopRun, ListTools, InstallTool, UninstallTool, CancelToolJob, LaunchShiny, StopShiny, ListRuns, GetRunLog, GetResult, GetSettings, SaveSettings, Env`。
 
 事件（Go 推送）：
 

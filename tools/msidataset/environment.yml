@@ -19,6 +19,8 @@ dependencies:
   - r-tibble
   - r-yaml
   - r-igraph              # Suggests, but some clustering code calls it
+  # SpatialMetabo Tools (tools_worker.R): UMAP for the Segmentation tool
+  - r-uwot
   # msidataset Imports (Bioconductor) -- check osx-arm64 availability first (guide 7.4)
   # Cardinal / CardinalIO: bioconda has no osx-arm64 build of CardinalIO
   # (CI 2026-12-08), so they are installed from Bioconductor source after the

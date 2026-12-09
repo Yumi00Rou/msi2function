@@ -9,6 +9,8 @@ import {
   type Env,
   type HFTokenInfo,
   type StorageInfo,
+  type ToolCmd,
+  type ToolsDataset,
   type Project,
   type ProjectParams,
   type ResultPayload,
@@ -103,6 +105,18 @@ export interface AppState {
   hfToken: HFTokenInfo | null;
   /** Sidebar storage block and project sizes (null until computed). */
   storage: StorageInfo | null;
+  /** Tools: shared dataset, load progress, running tool and cross-tool hand-offs. */
+  tds: ToolsDataset | null;
+  tdsPath: string;
+  tLoad: { fraction: number; stage: string } | null;
+  tBusy: { cmd: string; fraction: number; stage: string } | null;
+  tOpen: string | null;
+  /** m/z handed to Ion Image from another tool. */
+  tIonMz: number | null;
+  /** Groups handed to Differential markers (from Segmentation or ROI statistics). */
+  tGroups: { source: 'segment' | 'roi'; names: string[]; cells: number[][] } | null;
+  /** Results kept per tool while the dataset stays the same. */
+  tResults: Record<string, unknown>;
 }
 
 export const LOG_LIMIT = 2000;
@@ -152,6 +166,14 @@ export class AppStore {
     projPick: null,
     hfToken: null,
     storage: null,
+    tds: null,
+    tdsPath: '',
+    tLoad: null,
+    tBusy: null,
+    tOpen: null,
+    tIonMz: null,
+    tGroups: null,
+    tResults: {},
   };
 
   private listeners = new Set<() => void>();
@@ -272,6 +294,9 @@ export class AppStore {
       await Promise.all([this.refreshProject(job.projectId), this.refreshRuns()]);
       if (!continues) void this.refreshStorage();
     });
+    onEvent('tools:progress', (e) =>
+      this.set((s) => (s.tLoad ? { tLoad: { fraction: e.fraction, stage: e.stage } } : s.tBusy ? { tBusy: { ...s.tBusy, fraction: e.fraction, stage: e.stage } } : {})),
+    );
     onEvent('import:progress', (e) => this.set((s) => ({ imports: { ...s.imports, [e.projectId]: { copied: e.copied, total: e.total } } })));
     onEvent('tool:progress', (e) =>
       this.set((s) => ({ toolJobs: { ...s.toolJobs, [e.toolId]: { kind: s.toolJobs[e.toolId]?.kind ?? 'install', phase: e.phase, fraction: e.fraction } } })),
@@ -461,6 +486,55 @@ export class AppStore {
       /* the storage block simply stays as it was */
     }
   }
+  // ---------------------------------------------------------------- tools
+  async toolsChooseAndLoad() {
+    let path = '';
+    try {
+      path = await api.ToolsChooseData();
+    } catch (e) {
+      this.fail(e);
+      return;
+    }
+    if (path) await this.toolsLoad(path);
+  }
+  async toolsLoad(path: string) {
+    this.set({ tLoad: { fraction: 0, stage: 'read' }, tdsPath: path });
+    try {
+      const ds = await api.ToolsLoad(path);
+      this.set({ tds: ds, tLoad: null, tResults: {}, tGroups: null, tIonMz: null });
+    } catch (e) {
+      this.set({ tLoad: null });
+      this.fail(e);
+    }
+  }
+  /** Runs one tool; resolves to its result, or throws the API error (shown by the tool). */
+  async toolsRun<R>(cmd: ToolCmd, params: unknown): Promise<R> {
+    this.set({ tBusy: { cmd, fraction: -1, stage: '' } });
+    try {
+      return (await api.ToolsRun(cmd, params)) as R;
+    } finally {
+      this.set({ tBusy: null });
+    }
+  }
+  async toolsCancel() {
+    try {
+      await api.ToolsCancel();
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+  setToolResult(key: string, value: unknown) {
+    this.set((s) => ({ tResults: { ...s.tResults, [key]: value } }));
+  }
+  async saveBinary(name: string, dataUrl: string) {
+    try {
+      const path = await api.SaveBinaryFile(name, dataUrl.replace(/^data:[^,]*,/, ''));
+      if (path) this.toast(this.t('toSaved', { n: path }));
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
   /** Leaves the current project: Workflow shows the project picker. */
   closeProject() {
     this.set({ currentId: null, projMenu: false });

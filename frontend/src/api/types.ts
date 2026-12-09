@@ -113,6 +113,21 @@ export interface StorageInfo {
   projects: Record<string, number>;
 }
 
+/** Tools: the dataset held by the R worker (tools_worker.R "load"). */
+export interface ToolsDataset {
+  path: string;
+  width: number;
+  height: number;
+  pixels: number;
+  mz_min: number;
+  mz_max: number;
+  peaks: number;
+  ion_mode: 'positive' | 'negative' | 'unknown';
+  pixel_size: number | null;
+  centroided: boolean;
+}
+export type ToolCmd = 'ion_image' | 'mean_spectrum' | 'segment' | 'roi_stats' | 'diff' | 'group_values';
+
 /** Workflow → R Code. source "run" = parameters of the last finished run; "draft" = current settings. */
 export interface Script {
   name: string;
@@ -262,6 +277,7 @@ export interface EventMap {
   'run:done': RunDone;
   'tool:progress': ToolProgress;
   'tool:done': ToolDone;
+  'tools:progress': { fraction: number; stage: string; cmd: string };
 }
 export type EventName = keyof EventMap;
 
@@ -281,6 +297,17 @@ export interface Backend {
   PipelineScript(projectId: string): Promise<Script>;
   /** Save dialog, then writes content; resolves to the path ("" = cancelled). */
   SaveTextFile(name: string, content: string): Promise<string>;
+  SaveBinaryFile(name: string, base64: string): Promise<string>;
+  /** Tools: native .imzML picker ("" = cancelled). */
+  ToolsChooseData(): Promise<string>;
+  ToolsLoad(path: string): Promise<ToolsDataset>;
+  ToolsCurrent(): Promise<{ path: string; info: ToolsDataset | null }>;
+  ToolsRun(cmd: ToolCmd, params: unknown): Promise<unknown>;
+  ToolsCancel(): Promise<void>;
+  ToolsLog(): Promise<string[]>;
+  ToolsCode(cmd: ToolCmd, params: unknown): Promise<Script>;
+  ToolsLoadROIs(dataset: string): Promise<unknown>;
+  ToolsSaveROIs(dataset: string, rois: unknown): Promise<void>;
   /** Creates a project from the bundled negative-ion demo (data, labels, params filled). */
   CreateDemoProject(): Promise<Project>;
   RenameProject(id: string, name: string): Promise<Project>;

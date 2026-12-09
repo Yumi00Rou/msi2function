@@ -32,6 +32,7 @@ import (
 	"msi2function/internal/shiny"
 	"msi2function/internal/sysinfo"
 	"msi2function/internal/tools"
+	"msi2function/internal/toolsrv"
 )
 
 // AppVersion is shown in Env() and About.
@@ -55,6 +56,7 @@ type App struct {
 	runner   *runner.Runner
 	tools    *tools.Manager
 	shiny    *shiny.Manager
+	toolsrv  *toolsrv.Server
 
 	importMu sync.Mutex
 	imports  map[string]context.CancelFunc
@@ -89,6 +91,10 @@ func (a *App) configure(root string) {
 	a.store = project.NewStore(l)
 	a.tools = tools.NewManager(l, em, a.currentSettings)
 	a.runner = runner.New(l, a.store, em, a.envInfo)
+	if a.toolsrv != nil {
+		a.toolsrv.Close()
+	}
+	a.toolsrv = &toolsrv.Server{Command: a.toolsCommand, Emit: a.emit}
 	if d := a.tools.Dev; d != nil {
 		// Windows development build: run the real pipeline with a local R.
 		a.runner.Command = func(env runner.EnvInfo, configPath, outDir string) (string, []string, []string) {
@@ -167,6 +173,7 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 	a.importMu.Unlock()
 	_ = a.tools.Cancel("")
+	a.toolsrv.Close()
 	a.shiny.Stop()
 	a.runner.StopAll()
 	proc.KillAll()
