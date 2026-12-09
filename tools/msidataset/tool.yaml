@@ -26,7 +26,7 @@ msidataset:
   # Both patches are on GitHub tidymass/msidataset main since 2026-12-09:
   # 7a3f9ee (0.2.1.9000, msidataset-msi2function.patch) and ec36ecb (0.2.1.9001, imzML fix).
   # R/, tests/, NAMESPACE and NEWS.md of ec36ecb equal vendor/msidataset_0.2.1.9001.tar.gz.
-  upstream_commit: ec36ecb
+  upstream_commit: ec36ecb   # tag v0.2.1.9001
 
 massdataset:
   repo: https://github.com/tidymass/massdataset
