@@ -83,7 +83,7 @@ jobs:
           export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba"
           if ! "$RUNNER_TEMP/micromamba" run -p "$RUNNER_TEMP/env" R CMD INSTALL --no-test-load \
             tools/msidataset/vendor/massdataset_0.99.3.tar.gz \
-            tools/msidataset/vendor/msidataset_0.2.1.9000.tar.gz > "$RUNNER_TEMP/rinstall.log" 2>&1; then
+            tools/msidataset/vendor/msidataset_0.2.1.9001.tar.gz > "$RUNNER_TEMP/rinstall.log" 2>&1; then
             cat "$RUNNER_TEMP/rinstall.log"
             grep -iE "error|missing|not available|dependenc" "$RUNNER_TEMP/rinstall.log" | tail -n 15 | while IFS= read -r l; do echo "::error title=R install::$l"; done
             exit 1

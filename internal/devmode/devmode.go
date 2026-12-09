@@ -4,7 +4,7 @@
 // and is meant for Windows development builds (2026-12-03 decision):
 //
 //	MSI2FUNCTION_RSCRIPT    absolute path to Rscript(.exe)          (required, turns dev mode on)
-//	MSI2FUNCTION_R_LIBS     library with patched msidataset 0.2.1.9000, put first on .libPaths()
+//	MSI2FUNCTION_R_LIBS     library with patched msidataset 0.2.1.9001, put first on .libPaths()
 //	MSI2FUNCTION_RUN_STAGE  path to tools/msidataset/run_stage.R    (default: <bundled tools>/msidataset/run_stage.R)
 //	MSI2FUNCTION_REF_ROOT   reference root to treat as installed    (optional; a stub directory is fine for s1–s3)
 //
@@ -24,7 +24,7 @@ const (
 	EnvRefRoot  = "MSI2FUNCTION_REF_ROOT"
 
 	// ToolVersion is what the Tools page and config.json report in dev mode.
-	ToolVersion = "msidataset 0.2.1.9000 (local R)"
+	ToolVersion = "msidataset 0.2.1.9001 (local R)"
 	// RefVersion is reported for a dev reference root.
 	RefVersion = "dev"
 )

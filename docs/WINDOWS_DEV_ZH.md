@@ -18,7 +18,7 @@ exe 必须带脚本里的环境变量才会进入"本机 R"模式，所以请用
 | 目录 | 内容 |
 |---|---|
 | `toolchain\` | Go 1.26.11 + wails v2.17.1（Wails 2.17 要求 Go ≥ 1.26） |
-| `Rlib\` | 打过补丁的 msidataset 0.2.1.9000 + massdataset 0.99.3；其余依赖用本机 R 4.5.2 默认库。默认库里的 msidataset 0.2.0 没有动 |
+| `Rlib\` | 打过补丁的 msidataset 0.2.1.9001 + massdataset 0.99.3；其余依赖用本机 R 4.5.2 默认库。默认库里的 msidataset 0.2.0 没有动 |
 | `root\` | 数据根目录（项目、运行记录、缓存）；`projects\example` 是合成示例 |
 | `reference_stub\` | 空的参考资源占位，只够跑第 01–03 步 |
 

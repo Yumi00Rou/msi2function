@@ -23,7 +23,7 @@ MAMBA_ROOT_PREFIX=<root>/mamba micromamba create -p <root>/envs/msidataset \
   -f tools/msidataset/locks/conda-osx-arm64.lock --yes
 micromamba run -p <root>/envs/msidataset R CMD INSTALL \
   tools/msidataset/vendor/massdataset_0.99.3.tar.gz \
-  tools/msidataset/vendor/msidataset_0.2.1.9000.tar.gz
+  tools/msidataset/vendor/msidataset_0.2.1.9001.tar.gz
 ```
 
 Record the lock file's SHA-256 in `tool.yaml` (`lock_sha256`).

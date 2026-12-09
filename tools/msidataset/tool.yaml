@@ -1,7 +1,7 @@
 # MSI2Function tool descriptor: msidataset analysis environment.
 id: msi
 name: msidataset analysis environment
-version: 0.2.1.9000
+version: 0.2.1.9001
 platforms: [osx-arm64]          # other platforms show "not supported on this system"
 entry: run_stage.R              # micromamba run -p <env> Rscript run_stage.R --config ... --outdir ...
 environment: environment.yml
@@ -16,7 +16,13 @@ msidataset:
   base_commit: abb701748471910e5cc9cbfd03cf249cceffd86a
   patch: msidataset-msi2function.patch
   patch_sha256: b408ac19066ea02d742ef4cf473d63fb3fcf454c4190e711e41c204ca5b2e1f4
-  patched_version: 0.2.1.9000
+  patched_version: 0.2.1.9001
+  # Applied after the patch above (2026-12-09): imzML parsing via CardinalIO::parseImzML,
+  # because Cardinal 3.12's readMSIData(parse.only = TRUE) fails on every file; tests
+  # ported to the Cardinal 3 writers. 0.2.1.9000 -> 0.2.1.9001.
+  extra_patches:
+    - file: msidataset-imzml-cardinalio.patch
+      sha256: f62059d323700b377cc7205ec2facb9ee911b1ad9e3007fd9768939aa2fc33f5
 
 massdataset:
   repo: https://github.com/tidymass/massdataset
@@ -28,8 +34,8 @@ vendor:
   # Built locally on Windows with R 4.5.2, R CMD build --no-build-vignettes
   # (no pandoc locally). The tarballs embed build timestamps, so a CI rebuild
   # gives different hashes: update these when CI produces the release tarballs.
-  - file: vendor/msidataset_0.2.1.9000.tar.gz
-    sha256: 06cf456832877552bff80b8f39a9fcbaf662eb196cd9568a9106b71b6900c987
+  - file: vendor/msidataset_0.2.1.9001.tar.gz
+    sha256: b59b43c361667797fd3f40d6bb37eb183845fbdff633523cb7824680b1065e53
   - file: vendor/massdataset_0.99.3.tar.gz
     sha256: d4474ae9cb9c8f2056ed8da165b7c3611ceece0e4d35ed0d8957788714680ec3
 

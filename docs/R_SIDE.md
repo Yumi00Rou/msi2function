@@ -12,7 +12,7 @@
 
 ```
 R CMD build --no-build-vignettes msidataset_src     # 本机没有 pandoc，vignette 不能构建
-R CMD INSTALL -l <scratch>/rlib msidataset_0.2.1.9000.tar.gz
+R CMD INSTALL -l <scratch>/rlib msidataset_0.2.1.9001.tar.gz
 R CMD INSTALL -l <scratch>/rlib massdataset_0.99.3.tar.gz
 ```
 
@@ -29,7 +29,7 @@ R CMD INSTALL -l <scratch>/rlib massdataset_0.99.3.tar.gz
 - 读 imzML 的测试要在 macOS 上、按锁定版本的 Cardinal 再跑一遍。
 
 vendor 里的源码包（本机构建，包里带时间戳，CI 重建后哈希会变）：
-- `msidataset_0.2.1.9000.tar.gz`：`06cf4568…900c987`
+- `msidataset_0.2.1.9001.tar.gz`：`b59b43c3…1065e53`（2026-12-09 加 `msidataset-imzml-cardinalio.patch`：imzML 改用 `CardinalIO::parseImzML()` 解析；Cardinal 3.12 的 `readMSIData(parse.only = TRUE)` 对所有文件都报 `no slot of name "continuous"`）
 - `massdataset_0.99.3.tar.gz`：`d4474ae9…680ec3`
 
 ## 3. 冒烟测试（example/，合成数据 80×60 像素、24 个特征）

@@ -139,7 +139,7 @@ tail -f ~/MSI2Function/tools/msidataset/install.log
 **通过标准**：
 
 ```bash
-cat ~/MSI2Function/tools/msidataset/installed.json      # 有 version: "msidataset 0.2.1.9000"
+cat ~/MSI2Function/tools/msidataset/installed.json      # 有 version: "msidataset 0.2.1.9001"
 MM=/Applications/MSI2Function.app/Contents/Resources/bin/micromamba
 MAMBA_ROOT_PREFIX=~/MSI2Function/mamba $MM run -p ~/MSI2Function/envs/msidataset \
   Rscript -e 'library(Cardinal); library(msidataset); cat("OK", as.character(packageVersion("Cardinal")), "\n")'

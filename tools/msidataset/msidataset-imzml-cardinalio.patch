@@ -1,0 +1,87 @@
+diff --git a/DESCRIPTION b/DESCRIPTION
+--- a/DESCRIPTION
++++ b/DESCRIPTION
+@@ -1,6 +1,6 @@
+ Package: msidataset
+ Title: Mass Spectrometry Imaging Dataset Tools
+-Version: 0.2.1.9000
++Version: 0.2.1.9001
+ Authors@R: c(
+     person("Xiaoyu", "Xu", email = "XIAOYU021@e.ntu.edu.sg", role = c("aut", "cre")),
+     person("Xiaotao", "Shen", email = "xiaotao.shen@outlook.com", role = "aut",
+@@ -20,7 +20,7 @@
+ Roxygen: list(markdown = TRUE)
+ RoxygenNote: 7.3.3
+ Depends: R (>= 4.2.0)
+-Imports: Cardinal, data.table, digest, dplyr, httr2, jsonlite,
++Imports: Cardinal, CardinalIO, data.table, digest, dplyr, httr2, jsonlite,
+         massdataset, methods, parallel, stats, tibble, tools, utils,
+         yaml
+ Remotes: tidymass/massdataset
+diff --git a/NEWS.md b/NEWS.md
+--- a/NEWS.md
++++ b/NEWS.md
+@@ -1,5 +1,8 @@
+ # msidataset (development version)
+ 
++- `read_msi_data(format = "imzml")` parses imzML with `CardinalIO::parseImzML()`;
++  with Cardinal 3.12, `readMSIData(parse.only = TRUE)` failed for every file
++  ("no slot of name 'continuous'").
+ - `detect_de_features()` compares two user-chosen region labels (`regions`) and
+   leaves out `exclude` labels; spectral matching and MFC scoring follow the
+   recorded exclusion. Defaults reproduce the liver workflow.
+diff --git a/R/imzml_read.R b/R/imzml_read.R
+--- a/R/imzml_read.R
++++ b/R/imzml_read.R
+@@ -12,7 +12,10 @@
+ 
+   read <- function(file) {
+     if (axis == "aligned") {
+-      parsed <- Cardinal::readMSIData(file, parse.only = TRUE)
++      # Parse with CardinalIO directly: Cardinal 3.12's readMSIData(parse.only = TRUE)
++      # returns CardinalIO's ImzML object and then reads its non-existent
++      # @continuous slot ("no slot of name 'continuous'"), so every imzML failed.
++      parsed <- CardinalIO::parseImzML(file, ibd = TRUE)
+       content <- names(parsed[["fileDescription"]][["fileContent"]])
+       if ("IMS:1000031" %in% content) {
+         spectra <- parsed[["run"]][["spectrumList"]]
+Only in a/msidataset/tests/testthat: _snaps
+diff --git a/tests/testthat/test-imzml-mass-matching.R b/tests/testthat/test-imzml-mass-matching.R
+--- a/tests/testthat/test-imzml-mass-matching.R
++++ b/tests/testthat/test-imzml-mass-matching.R
+@@ -9,7 +9,9 @@
+   image <- Cardinal::MSImagingExperiment(values, featureData = Cardinal::MassDataFrame(mz),
+                                          centroided = TRUE)
+   path <- file.path(work, "processed.imzML")
+-  suppressWarnings(Cardinal::writeMSIData(methods::as(image, "MSProcessedImagingExperiment"), path))
++  # Cardinal 3: processed imzML is written from MSImagingArrays, as plain files.
++  suppressWarnings(Cardinal::writeImzML(Cardinal::convertMSImagingExperiment2Arrays(image),
++                                        tools::file_path_sans_ext(path), bundle = FALSE))
+   object <- read_msi_data(path, "imzml", bin_digits = 2L, min_pixels = 1L)
+   expect_equal(object@variable_info$mz, axis)
+   expect_equal(object@variable_info$observed_mz_full, mz)
+diff --git a/tests/testthat/test-imzml-read.R b/tests/testthat/test-imzml-read.R
+--- a/tests/testthat/test-imzml-read.R
++++ b/tests/testthat/test-imzml-read.R
+@@ -47,7 +47,8 @@
+   mz <- c(100.125, 200.375)
+   values <- matrix(c(2, 3, 5, 7, 11, 13), nrow = 2L)
+   image <- Cardinal::MSImagingExperiment(values, featureData = Cardinal::MassDataFrame(mz))
+-  suppressWarnings(Cardinal::writeMSIData(image, path))
++  # Cardinal 3: write plain .imzML/.ibd files (no bundle folder).
++  suppressWarnings(Cardinal::writeImzML(image, tools::file_path_sans_ext(path), bundle = FALSE))
+   case_path <- file.path(work, "continuous.imzml")
+   stopifnot(file.rename(path, case_path),
+             file.rename(file.path(work, "continuous.ibd"), file.path(work, "continuous.IBD")))
+@@ -72,8 +73,9 @@
+   values <- matrix(c(2, 3, 5, 7, 11, 13), nrow = 2L)
+   image <- Cardinal::MSImagingExperiment(values, featureData = Cardinal::MassDataFrame(mz),
+                                          centroided = TRUE)
+-  processed <- methods::as(image, "MSProcessedImagingExperiment")
+-  suppressWarnings(Cardinal::writeMSIData(processed, path))
++  # Cardinal 3: processed imzML is written from MSImagingArrays.
++  processed <- Cardinal::convertMSImagingExperiment2Arrays(image)
++  suppressWarnings(Cardinal::writeImzML(processed, tools::file_path_sans_ext(path), bundle = FALSE))
+   object <- read_msi_data(path, "imzml", min_pixels = 1L, chunk_size = 1L)
+   expect_identical(object@process_info$read_msi_data$axis, "aligned")
+   expect_equal(object@variable_info$mz, mz)

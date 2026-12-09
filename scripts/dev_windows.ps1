@@ -16,7 +16,7 @@ $GoBin    = if ($env:MSI2FUNCTION_GO_BIN) { $env:MSI2FUNCTION_GO_BIN } else { 'D
 
 $env:MSI2FUNCTION_DATA_ROOT = Join-Path $DevRoot 'root'
 $env:MSI2FUNCTION_RSCRIPT   = $Rscript
-$env:MSI2FUNCTION_R_LIBS    = Join-Path $DevRoot 'Rlib'               # patched msidataset 0.2.1.9000 + massdataset 0.99.3
+$env:MSI2FUNCTION_R_LIBS    = Join-Path $DevRoot 'Rlib'               # patched msidataset 0.2.1.9001 + massdataset 0.99.3
 $env:MSI2FUNCTION_RUN_STAGE = Join-Path $Repo 'tools\msidataset\run_stage.R'
 # Real reference pack (docs/REFERENCE_PACK_ZH.md), newest first: 2026.12.1 adds positive mode.
 # Without one, the empty stub (steps 01-03 only).

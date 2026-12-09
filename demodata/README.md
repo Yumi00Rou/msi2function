@@ -25,9 +25,17 @@
 4. 点「全部运行」。第 04–06 步需要先在「首选项 → 组件」中安装参考资源。
 5. 用正离子数据时，选 `positive/` 文件夹，并在第 04 步把离子模式设为正离子。参考资源里需要有正离子资源。
 
-已验证：负离子 CSV 按软件实际使用的配置跑完全部 12 个阶段（2026-12-09，本机约 6 分钟），最终得到 7 个功能模块。
+也可以在第 01 步直接选择 `kidney_negative.imzML`（同一文件夹要有 `.ibd`），这样不需要 m/z 列表。
 
-**暂时不要在流程中用 `.imzML` 文件。** 目前的 Cardinal 3.12 有一个缺陷：`readMSIData(parse.only = TRUE)` 会报 `no slot of name "continuous"`，msidataset 读取 imzML 时正好会调用这个函数。所以现在流程第 01 步读不了任何 imzML，真实仪器导出的文件也一样，只能用 CSV。这个问题修复之前，流程请用 CSV。
+已验证（2026-12-09，按软件实际使用的配置跑完全部 12 个阶段）：
+
+| 输入 | 用时 | 结果 |
+|---|---|---|
+| `negative/pixels.csv` + `mz.tsv` | 约 6 分钟 | 7 个功能模块 |
+| `negative/kidney_negative.imzML` | 约 2.5 分钟 | 7 个功能模块 |
+| `positive/kidney_positive.imzML` | 约 2 分钟 | 6 个功能模块 |
+
+imzML 读取依赖 msidataset 0.2.1.9001。旧版本在 Cardinal 3.12 下读不了 imzML；如果分析环境是旧的，「首选项 → 组件」会提示更新。
 
 ## 在工具（Tools）中使用
 

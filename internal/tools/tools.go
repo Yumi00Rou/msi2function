@@ -14,6 +14,7 @@ import (
 	"msi2function/internal/devmode"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"msi2function/internal/apperr"
@@ -47,6 +48,8 @@ type Info struct {
 	Bytes     int64  `json:"bytes"`
 	Supported bool   `json:"supported"`
 	Busy      bool   `json:"busy"`
+	// UpdateAvailable: the installed msidataset differs from the bundled tool.yaml version.
+	UpdateAvailable bool `json:"updateAvailable,omitempty"`
 	// Resources (ref only): which ion-mode resources the installed pack has.
 	Resources   *Resources `json:"resources,omitempty"`
 	Path        string     `json:"path"`
@@ -151,6 +154,7 @@ func (m *Manager) List() []Info {
 		msi.Installed, msi.Version = true, s.Version
 		if m.Dev == nil {
 			msi.Bytes = fsutil.DirSize(m.Layout.MsiEnv())
+			msi.UpdateAvailable = NeedsUpdate(s.Version, m.BundledVersion())
 		}
 	}
 	ref := Info{ID: IDRef, Kind: "reference", Name: "msidataset 参考资源", NameEn: "msidataset reference pack", Supported: true, Busy: busy[IDRef], Path: m.Layout.Reference()}
@@ -268,4 +272,26 @@ func (m *Manager) Uninstall(id string) error {
 		return apperr.Msg(fmt.Sprintf("未知工具 %q。", id))
 	}
 	return nil
+}
+
+// BundledVersion is the "version:" of the bundled tools/msidataset/tool.yaml ("" if unreadable).
+func (m *Manager) BundledVersion() string {
+	b, err := os.ReadFile(filepath.Join(m.Bundled, "msidataset", "tool.yaml"))
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), "version:"); ok {
+			return strings.TrimSpace(strings.SplitN(v, "#", 2)[0])
+		}
+	}
+	return ""
+}
+
+// NeedsUpdate reports whether an installed version ("msidataset 0.2.1.9000") is not the bundled one.
+func NeedsUpdate(installed, bundled string) bool {
+	if bundled == "" || installed == "" {
+		return false
+	}
+	return strings.TrimSpace(strings.TrimPrefix(installed, "msidataset")) != bundled
 }
