@@ -145,9 +145,9 @@ func (a *App) beforeClose(ctx context.Context) (prevent bool) {
 		return false
 	}
 	zh := a.currentSettings().Lang != "en"
-	title, msg, quit, stay := "Quit MSI2Function?", "An analysis or installation is still running. Quitting will stop it.", "Quit", "Cancel"
+	title, msg, quit, stay := "Quit SpatialMetabo?", "An analysis or installation is still running. Quitting will stop it.", "Quit", "Cancel"
 	if zh {
-		title, msg, quit, stay = "退出 MSI2Function？", "还有分析或安装任务在运行，退出会停止它。", "退出", "取消"
+		title, msg, quit, stay = "退出 SpatialMetabo？", "还有分析或安装任务在运行，退出会停止它。", "退出", "取消"
 	}
 	res, err := wruntime.MessageDialog(ctx, wruntime.MessageDialogOptions{
 		Type: wruntime.QuestionDialog, Title: title, Message: msg,

@@ -26,7 +26,7 @@ var assets embed.FS
 func main() {
 	app := NewApp()
 	err := wails.Run(&options.App{
-		Title:            "MSI2Function",
+		Title:            "SpatialMetabo",
 		Width:            1440,
 		Height:           900,
 		MinWidth:         1200,
@@ -44,7 +44,7 @@ func main() {
 			// No fixed Appearance: the window follows the system; the page applies
 			// the user's light/dark choice itself (Preferences → Appearance, 2026-12-04).
 			About: &mac.AboutInfo{
-				Title:   "MSI2Function " + AppVersion,
+				Title:   "SpatialMetabo " + AppVersion,
 				Message: "Mass spectrometry imaging analysis · Shen Lab",
 			},
 		},
@@ -92,6 +92,6 @@ func buildMenu(app *App, lang string) *menu.Menu {
 	}
 
 	help := m.AddSubmenu(t("帮助", "Help"))
-	help.AddText(t("MSI2Function 帮助", "MSI2Function Help"), keys.Combo("/", keys.CmdOrCtrlKey, keys.ShiftKey), emit(EventMenuHelp))
+	help.AddText(t("SpatialMetabo 帮助", "SpatialMetabo Help"), keys.Combo("/", keys.CmdOrCtrlKey, keys.ShiftKey), emit(EventMenuHelp))
 	return m
 }

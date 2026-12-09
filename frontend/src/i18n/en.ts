@@ -2,7 +2,7 @@
 // {name} placeholders are filled by fmt() in i18n/index.ts.
 
 const en = {
-  appName: 'MSI2Function',
+  appName: 'SpatialMetabo',
   // shell
   project: 'Project', switchProject: 'Switch project', search: 'Search or run a command', close: 'Close', dismiss: 'Dismiss',
   home: 'Overview', projects: 'Projects', curProj: 'Current project', workflow: 'Workflow', tools: 'Tools', runs: 'Runs',
@@ -46,7 +46,7 @@ const en = {
   ntFailed: '{n} could not finish.', ntFailedD: 'msidataset stopped with an error. The log below shows its last message.', ntStopped: 'Stopped before finishing. Run the step again to continue.',
   ntTool: 'The msidataset analysis environment is not installed.', needRef: 'Reference resources needed',
   needRefD: 'Steps 04–06 need the msidataset reference resources (spectral libraries, vector library and pathway files). Steps 01–03 run without them. Choose the msidataset-reference-*.tar.gz file once; later runs reuse it. The first step-04 run after installing recomputes 01–03 in the background.',
-  needHFToken: 'Downloading the reference pack needs a Hugging Face token with access to the repo. Enter it in Preferences → Data and storage, or choose a local file there.', openPrefs: 'Open Preferences', hfToken: 'Hugging Face token', hfTokenHint: 'Read token from huggingface.co/settings/tokens with access to the NanyangTechnologicalUniversity/msi2function repo. Stored only on this computer and sent only to huggingface.co.', hfSaved: 'Token saved (Hugging Face user {u}).', hfFrom_app: 'Saved in MSI2Function', hfFrom_env: 'From $HF_TOKEN', 'hfFrom_hf-cli': 'From `hf auth login`', hfNone: 'No token', save: 'Save', remove: 'Remove', checking: 'Checking…',
+  needHFToken: 'Downloading the reference pack needs a Hugging Face token with access to the repo. Enter it in Preferences → Data and storage, or choose a local file there.', openPrefs: 'Open Preferences', hfToken: 'Hugging Face token', hfTokenHint: 'Read token from huggingface.co/settings/tokens with access to the NanyangTechnologicalUniversity/msi2function repo. Stored only on this computer and sent only to huggingface.co.', hfSaved: 'Token saved (Hugging Face user {u}).', hfFrom_app: 'Saved in SpatialMetabo', hfFrom_env: 'From $HF_TOKEN', 'hfFrom_hf-cli': 'From `hf auth login`', hfNone: 'No token', save: 'Save', remove: 'Remove', checking: 'Checking…',
   cancelled: 'cancelled', cRows: 'Rows', refSource: 'Reference pack', refSourceHint: 'Local msidataset-reference-*.tar.gz or an https:// download URL. Used when installing it under Components.', chooseFile: 'Choose file…', computing: 'Calculating…', notSet: 'Not set',
   installRef: 'Install reference resources', installing: 'Installing', 
   ntNeedLabels: 'Import a region label file to continue.', sameRegion: 'Pick two different regions.', ntRegions: 'Comparing {b} with {a}.',
@@ -94,24 +94,24 @@ const en = {
   startingD: 'Starting the app on this computer…', noAppT: 'No app running', noAppD: 'Pick an installed app in the list, then launch it. It opens here.',
   appBody: 'The Shiny app’s own interface appears here (mock mode has no app).', address: 'Address', reload: 'Reload',
   // about
-  aboutKicker: 'What MSI2Function does', aboutTitle: 'Analyse MSI data without setup',
-  aboutLead: 'MSI2Function runs the lab’s msidataset analysis from one desktop window: regional differences, pseudo-MS2 library matching, candidate metabolites and functional modules. The analysis environment is installed for you, so there is nothing to set up by hand.',
+  aboutKicker: 'What SpatialMetabo does', aboutTitle: 'Analyse MSI data without setup',
+  aboutLead: 'SpatialMetabo runs the lab’s msidataset analysis from one desktop window: regional differences, pseudo-MS2 library matching, candidate metabolites and functional modules. The analysis environment is installed for you, so there is nothing to set up by hand.',
   pipeline: 'Analysis pipeline', pipelineNote: 'Click a step to open it.', aboutLab: 'About the lab',
   school: 'Lee Kong Chian School of Medicine (LKCMedicine)', uni: 'Nanyang Technological University · Singapore',
-  aboutLabBody: '[PLACEHOLDER] One paragraph about the lab, its research focus and who maintains MSI2Function.',
-  howToCite: 'How to cite', citeBody: 'If MSI2Function helps your work, please cite:', citation: '[PLACEHOLDER] [Authors]. MSI2Function: [title]. [Journal] [year].', copyCitation: 'Copy citation',
+  aboutLabBody: '[PLACEHOLDER] One paragraph about the lab, its research focus and who maintains SpatialMetabo.',
+  howToCite: 'How to cite', citeBody: 'If SpatialMetabo helps your work, please cite:', citation: '[PLACEHOLDER] [Authors]. SpatialMetabo: [title]. [Journal] [year].', copyCitation: 'Copy citation',
   versions: 'Versions',
   // help
-  helpSub: 'Help is installed with MSI2Function and works offline.', contents: 'Contents', gettingStarted: 'Getting started', faq: 'FAQ', shortcuts: 'Keyboard shortcuts',
-  hs1: 'Create a project', hs1d: 'Give it a name. MSI2Function makes a folder for its data, runs and results, and opens it.',
+  helpSub: 'Help is installed with SpatialMetabo and works offline.', contents: 'Contents', gettingStarted: 'Getting started', faq: 'FAQ', shortcuts: 'Keyboard shortcuts',
+  hs1: 'Create a project', hs1d: 'Give it a name. SpatialMetabo makes a folder for its data, runs and results, and opens it.',
   hs2: 'Add your data and labels', hs2d: 'Add an .imzML with its .ibd in step 01, then import region labels and pick the two regions to compare in step 02.',
   hs3: 'Run the steps', hs3d: 'In Workflow, check the parameters, then Run step or Run all. Steps 04–06 need the reference resources (Preferences → Components).',
   hs4: 'Look at the results', hs4d: 'Each step shows its table or plot. Step 06 collects the modules and their evidence. Every run is also listed under Runs.',
-  q1: 'Do I need to install R or conda?', a1: 'No. MSI2Function installs the msidataset analysis environment for you from Preferences → Components.',
+  q1: 'Do I need to install R or conda?', a1: 'No. SpatialMetabo installs the msidataset analysis environment for you from Preferences → Components.',
   q2: 'Why is a step marked Stale?', a2: 'The data, the regions or the ion mode changed after it ran. Changing regions in step 02 or the ion mode in step 04 makes steps 01–06 stale; rerun from step 01.',
   q3: 'What does “Done · no features” mean?', a3: 'The step finished (exit code 3), but no features were left for the next step. It is not an error. Try other regions or the other ion mode.',
   q4: 'Positive or negative ion mode?', a4: 'Choose it in step 04. Negative mode uses [M−H]⁻ and [M+Cl]⁻; positive mode uses [M+H]⁺, [M+Na]⁺ and [M+K]⁺ and needs the positive libraries in the reference package.',
-  q5: 'Does MSI2Function send my data anywhere?', a5: 'No. Analysis runs on this computer. The internet is only used to download tools.',
+  q5: 'Does SpatialMetabo send my data anywhere?', a5: 'No. Analysis runs on this computer. The internet is only used to download tools.',
   keysLead: 'The same shortcuts are shown next to each command in the command palette.', closeDialog: 'Close a dialog or menu', otherLang: '中文',
   // dialogs / prefs
   general: 'General', data: 'Data and storage', lang: 'Interface language', langHint: 'Applies straight away. There is also a quick switch at the top right.',
@@ -128,8 +128,8 @@ const en = {
   toLabels: 'Imported {f} with {n} regions', toSaved: 'Saved to {n}', toBrowser: 'Opened in your browser', 
   toReset: 'Parameters reset to defaults', regionsChanged: 'Regions changed. Steps 01–06 are now stale.', ionChanged: 'Ion mode changed. Steps 01–06 are now stale.',
   // palette
-  workspace: 'Workspace', ebHome: 'MSI2Function workspace', ebProjects: 'Your local workspace', ebWorkflow: 'Guided analysis', ebTools: 'Tools & resources', ebRuns: 'Run history', ebShiny: 'Lab apps', ebAbout: 'About', ebHelp: 'Help', 
-  gGo: 'Go to', gProject: 'Project', gApp: 'MSI2Function', palNone: 'No command matches.', openProj: 'Open {n}',
+  workspace: 'Workspace', ebHome: 'SpatialMetabo workspace', ebProjects: 'Your local workspace', ebWorkflow: 'Guided analysis', ebTools: 'Tools & resources', ebRuns: 'Run history', ebShiny: 'Lab apps', ebAbout: 'About', ebHelp: 'Help', 
+  gGo: 'Go to', gProject: 'Project', gApp: 'SpatialMetabo', palNone: 'No command matches.', openProj: 'Open {n}',
   projectFolderT: 'Show the folder of this project in the file manager', 
   actions: 'Actions', cLocation: 'Location', cModified: 'Last modified', heroEb: 'Spatial metabolomics', heroTag: 'Spatial metabolomics for mass spectrometry imaging of tissue sections.', heroSub: 'Compare tissue regions, annotate the features that differ, and group them into metabolic modules with pathway evidence. Every step runs on this computer and keeps its parameters and R code.', getStarted: 'Get started', capEb: 'What it does', capT: 'From ion images to metabolic function', capIonT: 'Ion images by region', capIonD: 'Read imzML or pixel tables and see each feature as an ion image over your annotated regions.', capDeT: 'Differential markers', capDeD: 'Find m/z features that differ between two regions, with fold change, FDR and a volcano plot.', capModT: 'Annotation and modules', capModD: 'Match pseudo-MS2 spectra to libraries, rank candidate metabolites and cluster them into functional modules.', capCodeT: 'Reproducible R code', capCodeD: 'Every step shows the exact msidataset call it runs. Download one step or the whole pipeline.R.', flowEb: 'Workflow', flowT: 'Six steps, one after another', dataEb: 'Supported data', dataT: 'What you can bring in', dataFmtT: 'File formats', dataImzml: 'Imaging data with its binary file', dataCsv: 'Pixel table (x, y, intensities) with an m/z list', dataLabels: 'Region labels: x, y, region', dataAcqT: 'Acquisition', dataInstr: 'Any imaging platform that exports imzML', qsEb: 'Quick start', qsT: 'Three steps to a result', qs1T: 'New project', qs1D: 'Name it and choose where it is saved.', qs2T: 'Import data', qs2D: 'Add the imzML (or pixel table) and the region labels.', qs3T: 'Run the workflow', qs3D: 'Run all six steps and read modules, markers and evidence.', footBuilt: 'Built on msidataset (R) · Shen Lab, NTU Singapore', storage: 'Storage', storageTip: 'This app {a} · disk used {d} of {t}', noProjects: 'No projects', modifiedAt: 'Modified {d}', rCode: 'R code', results: 'Results', copy: 'Copy', download: 'Download', codeFromRun: 'Parameters of run {r}', codeDraft: 'Current parameters (not run yet)', editParams: 'Edit parameters', lockParams: 'Show the parameters of the last run', dlPipelineT: 'Download pipeline.R (all six steps)', components: 'Components', openComponents: 'Install components', compMsiD: 'R, Cardinal and msidataset (about 2 GB).', compRefD: 'Spectral libraries and pathways for steps 04–06.', nextRelease: 'Next release', tool_mass_T: 'Mass calculator', tool_mass_D: 'Adduct m/z from a formula, or neutral mass and ppm error from an observed m/z.', tool_ion_T: 'Ion image viewer', tool_ion_D: 'Open an imzML and view ion images at an m/z ± ppm, with colour maps and RGB overlays.', tool_seg_T: 'Spatial segmentation', tool_seg_D: 'Cluster pixels into regions and view the segmentation map and UMAP.', tool_roi_T: 'ROI statistics', tool_roi_D: 'Draw regions on an image and export their mean spectra and intensity statistics.', tool_diff_T: 'Differential markers', tool_diff_D: 'Compare two ROIs: volcano plot, heatmap, box plots and an m/z table.',
 };

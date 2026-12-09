@@ -99,7 +99,7 @@ func pipelineR(cfg *Config) string {
 }
 
 func header(title, source string, cfg *Config) string {
-	return fmt.Sprintf(`# MSI2Function · %s
+	return fmt.Sprintf(`# SpatialMetabo · %s
 # %s
 # Tool: %s · Reference: %s
 # Same pipeline list and run_pipeline() call as the app (tools/msidataset/run_stage.R),

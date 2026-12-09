@@ -218,7 +218,7 @@ jobs:
           set -euo pipefail
           VER="$(node -p "require('./wails.json').info.productVersion")-$(git rev-parse --short HEAD)"
           mkdir -p dmg && cp -R build/bin/MSI2Function.app dmg/ && ln -s /Applications dmg/Applications
-          hdiutil create -volname "MSI2Function" -srcfolder dmg -ov -format UDZO "MSI2Function-${VER}-macos.dmg"
+          hdiutil create -volname "SpatialMetabo" -srcfolder dmg -ov -format UDZO "MSI2Function-${VER}-macos.dmg"
           echo "DMG=MSI2Function-${VER}-macos.dmg" >> "$GITHUB_ENV"
           ls -la MSI2Function-*.dmg
 

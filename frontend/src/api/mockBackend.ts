@@ -481,7 +481,7 @@ function mockScript(p: Project, steps: StepId[]): Script {
   const q = (v: string) => JSON.stringify(v.replace(/\\/g, '/'));
   const vec = (v: string[]) => (v.length ? `c(${v.map((x) => JSON.stringify(x)).join(', ')})` : 'character(0)');
   const ran = steps.length === 1 && p.steps[steps[0]]?.status === 'done';
-  const head = `# MSI2Function · ${steps.length === 1 ? `Step ${steps[0].slice(1)}` : 'Full pipeline'}
+  const head = `# SpatialMetabo · ${steps.length === 1 ? `Step ${steps[0].slice(1)}` : 'Full pipeline'}
 # Parameters: ${ran ? `run ${p.steps[steps[0]]?.lastRun}.` : 'current settings (not run yet).'}
 # Tool: msidataset 0.2.1.9000 · Reference: 2026.12.1
 # Same pipeline list and run_pipeline() call as the app (tools/msidataset/run_stage.R),
