@@ -557,6 +557,18 @@ func (s *Store) CreateAt(name, desc, location string, workers int) (*Project, er
 			return nil, apperr.Msg("无法在其他位置创建项目。")
 		}
 	}
+	parent := s.Layout.Projects()
+	if location != "" {
+		parent = location
+	}
+	for _, other := range s.Layout.ProjectIDs() {
+		if !strings.EqualFold(filepath.Clean(filepath.Dir(s.Layout.Project(other))), filepath.Clean(parent)) {
+			continue
+		}
+		if q, err := s.read(other); err == nil && strings.EqualFold(strings.TrimSpace(q.Name), name) {
+			return nil, apperr.Msg("这个位置已有同名项目。")
+		}
+	}
 	taken := func(id string) bool {
 		if fsutil.Exists(s.Layout.Project(id)) || fsutil.Exists(filepath.Join(s.Layout.Projects(), id)) {
 			return true

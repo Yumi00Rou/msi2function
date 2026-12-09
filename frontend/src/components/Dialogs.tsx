@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { FolderOpen, X } from 'lucide-react';
 import { Components } from './Components';
 import { api } from '../api/api';
-import type { DiskUsage } from '../api/types';
+import type { DiskUsage, Project } from '../api/types';
+import type { T } from '../i18n';
 import { store } from '../store/store';
 import { useApp } from '../store/useStore';
 import { Kv, Seg, fmtBytes } from './ui';
@@ -34,18 +35,46 @@ function Foot({ children }: { children: ReactNode }) {
   );
 }
 
+const LAST_LOC = 'm2f.lastLocation';
+const norm = (p: string) => p.trim().replace(/[\\/]+/g, '/').replace(/\/$/, '').toLowerCase();
+const samePath = (a: string, b: string) => norm(a) === norm(b);
+const parentOf = (dir: string) => dir.replace(/[\\/]+[^\\/]*[\\/]*$/, '');
+
+/** A one-line reason the name cannot be used, or null. */
+function nameProblem(name: string, location: string, projects: Project[], selfId: string | undefined, t: T): string | null {
+  const n = name.trim();
+  if (!n) return null;
+  if (/[<>:"/\\|?*\u0000-\u001f]/.test(n) || /[. ]$/.test(n)) return t('nameBadChars');
+  const dup = projects.some((p) => p.id !== selfId && p.name.trim().toLowerCase() === n.toLowerCase() && !!p.dir && samePath(parentOf(p.dir), location));
+  return dup ? t('nameExists') : null;
+}
+
 function NameDialog({ mode, id }: { mode: 'new' | 'rename'; id?: string }) {
   const { s, t } = useApp();
   const target = s.projects.find((p) => p.id === id);
   const root = s.settings.dataRoot || s.env?.dataRoot || '';
   const sep = root.includes('\\') ? '\\' : '/';
   const [name, setName] = useState(target?.name ?? '');
-  const [loc, setLoc] = useState(root ? `${root}${sep}projects` : '');
-  const ok = name.trim().length > 0 && (mode === 'rename' || loc.trim().length > 0);
+  const defLoc = root ? `${root}${sep}projects` : '';
+  const [loc, setLoc] = useState(() => {
+    try {
+      return localStorage.getItem(LAST_LOC) || defLoc;
+    } catch {
+      return defLoc;
+    }
+  });
+  const nameErr = nameProblem(name, mode === 'new' ? loc : parentOf(target?.dir ?? ''), s.projects, id, t);
+  const ok = name.trim().length > 0 && !nameErr && (mode === 'rename' || loc.trim().length > 0);
   const submit = () => {
     if (!ok) return;
-    if (mode === 'new') void store.createProject(name.trim(), loc.trim() === `${root}${sep}projects` ? '' : loc.trim());
-    else if (id) void store.renameProject(id, name.trim());
+    if (mode === 'new') {
+      try {
+        localStorage.setItem(LAST_LOC, loc.trim());
+      } catch {
+        /* per-viewer convenience only */
+      }
+      void store.createProject(name.trim(), samePath(loc, defLoc) ? '' : loc.trim());
+    } else if (id) void store.renameProject(id, name.trim());
   };
   const browse = async () => {
     const dir = await store.chooseFolder(t('cLocation'));
@@ -54,7 +83,10 @@ function NameDialog({ mode, id }: { mode: 'new' | 'rename'; id?: string }) {
   return (
     <Shell title={mode === 'new' ? t('newProject') : t('renameProject')}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex flex-col gap-1" style={{ padding: '8px 0' }}>
-        <label className="fl"><span>{t('cName')}</span><input className="fld" autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="fl"><span>{t('cName')}</span>
+          <input className={`fld ${nameErr ? 'bad' : ''}`} autoFocus value={name} aria-invalid={!!nameErr} onChange={(e) => setName(e.target.value)} />
+          {nameErr && <span role="alert" style={{ fontSize: 12.5, color: 'var(--color-err)' }}>{nameErr}</span>}
+        </label>
         {mode === 'new' && (
           <label className="fl"><span>{t('cLocation')}</span>
             <span className="flex gap-1.5">

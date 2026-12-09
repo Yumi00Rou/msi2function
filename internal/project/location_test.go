@@ -37,10 +37,12 @@ func TestCreateAtOtherLocation(t *testing.T) {
 	if err != nil || len(ps) != 2 {
 		t.Fatalf("List = %d projects, err %v", len(ps), err)
 	}
-	// Same name in the same place gets a new id.
-	dup, err := s.CreateAt("Outside", "", elsewhere, 4)
-	if err != nil || dup.ID == out.ID {
-		t.Fatalf("duplicate id %q (err %v)", dup.ID, err)
+	// The same name in the same place is refused; elsewhere it is fine.
+	if _, err := s.CreateAt("outside", "", elsewhere, 4); err == nil {
+		t.Fatal("duplicate name in the same location accepted")
+	}
+	if _, err := s.CreateAt("Outside", "", "", 4); err != nil {
+		t.Fatalf("same name in another location: %v", err)
 	}
 	if err := s.Delete(out.ID); err != nil {
 		t.Fatal(err)

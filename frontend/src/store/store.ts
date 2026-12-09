@@ -346,7 +346,8 @@ export class AppStore {
   /** Without the reference pack, "Run all" runs the steps that do not need it (01–03). */
   runAllList(p: Project): StepId[] {
     const ref = !!this.tool('ref')?.installed;
-    return p.plan.filter((id) => p.steps[id]?.status !== 'done' && (ref || !this.needsRef(id)));
+    // Run all = every step in order (the per-step tick boxes are gone).
+    return STEP_IDS.filter((id) => p.steps[id]?.status !== 'done' && (ref || !this.needsRef(id)));
   }
 
   toast(text: string, opts: { error?: boolean; action?: Toast['action'] } = {}) {
@@ -623,7 +624,7 @@ export class AppStore {
   runAll(fromStart = false) {
     const p = this.current;
     if (!p) return;
-    const list = fromStart ? p.plan.slice() : this.runAllList(p);
+    const list = fromStart ? [...STEP_IDS] : this.runAllList(p);
     return this.runSteps(list);
   }
   async stopRun() {

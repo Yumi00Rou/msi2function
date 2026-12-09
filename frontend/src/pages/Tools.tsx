@@ -1,19 +1,15 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Calculator, Image, Shapes, Sparkles, SquareDashedMousePointer, ScanSearch } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Calculator, Sparkles } from 'lucide-react';
 import { store } from '../store/store';
 import { useApp } from '../store/useStore';
 import { PageHead } from '../components/ui';
 import { MassCalculator } from './tools/MassCalculator';
 import type { TKey } from '../i18n';
 
-type ToolKey = 'mass' | 'ion' | 'seg' | 'roi' | 'diff';
-const TOOLS: { key: ToolKey; icon: ReactNode; ready: boolean }[] = [
-  { key: 'mass', icon: <Calculator />, ready: true },
-  { key: 'ion', icon: <Image />, ready: false },
-  { key: 'seg', icon: <Shapes />, ready: false },
-  { key: 'roi', icon: <SquareDashedMousePointer />, ready: false },
-  { key: 'diff', icon: <ScanSearch />, ready: false },
-];
+type ToolKey = 'mass';
+// Only tools that run for real are listed. Ion image, mean spectrum, segmentation, ROI statistics and
+// differential markers wait for the msidataset functions they need (see the v2 report).
+const TOOLS: { key: ToolKey; icon: ReactNode }[] = [{ key: 'mass', icon: <Calculator /> }];
 
 /** Stand-alone tools: no project, no workflow. Card grid, then one tool page. */
 export function Tools() {
@@ -39,14 +35,11 @@ export function Tools() {
       <PageHead eyebrow={t('ebTools')} title={t('tools')} />
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
         {TOOLS.map((x) => (
-          <button key={x.key} className={`tcard ${x.ready ? '' : 'soon'}`} disabled={!x.ready} onClick={() => setOpen(x.key)}>
-            <div className="flex w-full items-center justify-between">
-              <span className="tile-ic">{x.icon}</span>
-              {!x.ready && <span className="pill">{t('nextRelease')}</span>}
-            </div>
+          <button key={x.key} className="tcard" onClick={() => setOpen(x.key)}>
+            <span className="tile-ic">{x.icon}</span>
             <h3>{t(`tool_${x.key}_T` as TKey)}</h3>
             <p>{t(`tool_${x.key}_D` as TKey)}</p>
-            {x.ready && <div className="cfoot"><span /><span className="rarrow" aria-hidden="true"><ArrowRight /></span></div>}
+            <div className="cfoot"><span /><span className="rarrow" aria-hidden="true"><ArrowRight /></span></div>
           </button>
         ))}
       </div>

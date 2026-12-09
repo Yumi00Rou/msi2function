@@ -24,6 +24,11 @@ const L = {
     copy: '复制为 TSV',
     copied: '已复制',
     badMz: '无效 m/z',
+    byPpm: 'ppm 误差',
+    thMz: '理论 m/z',
+    deltaDa: 'Δ m/z (Da)',
+    item: '项目',
+    value: '数值',
     empty: '—',
   },
   en: {
@@ -47,11 +52,16 @@ const L = {
     copy: 'Copy as TSV',
     copied: 'Copied',
     badMz: 'Invalid m/z',
+    byPpm: 'ppm error',
+    thMz: 'Theoretical m/z',
+    deltaDa: 'Δ m/z (Da)',
+    item: 'Quantity',
+    value: 'Value',
     empty: '—',
   },
 } as const;
 
-type Mode = 'formula' | 'mz';
+type Mode = 'formula' | 'mz' | 'ppm';
 const num: CSSProperties = { fontVariantNumeric: 'tabular-nums' };
 const f6 = (x: number) => x.toFixed(6);
 const fppm = (x: number) => (x >= 0 ? '+' : '') + x.toFixed(2);
@@ -73,6 +83,7 @@ export function MassCalculator({ lang }: { lang: 'zh' | 'en' }) {
   const [mzText, setMzText] = useState('');
   const [tolText, setTolText] = useState('5');
   const [cand, setCand] = useState('');
+  const [thText, setThText] = useState('');
   const [copied, setCopied] = useState(false);
 
   const adducts = useMemo(() => adductsFor(ion), [ion]);
@@ -82,6 +93,8 @@ export function MassCalculator({ lang }: { lang: 'zh' | 'en' }) {
   const obsOk = Number.isFinite(obs) && obs > 0;
   const tol = Number(tolText);
   const tolOk = Number.isFinite(tol) && tol >= 0;
+  const th = thText.trim() ? Number(thText) : NaN;
+  const thOk = Number.isFinite(th) && th > 0;
 
   // header + rows as plain strings (shared by the table and the TSV copy)
   const table = useMemo((): { head: string[]; rows: { cells: string[]; hit?: boolean }[] } | null => {
@@ -89,6 +102,10 @@ export function MassCalculator({ lang }: { lang: 'zh' | 'en' }) {
       if (fm.mass === undefined) return null;
       const M = fm.mass;
       return { head: [l.adduct, l.mz], rows: adducts.map((a) => ({ cells: [a.name, f6(ionMz(M, a))] })) };
+    }
+    if (mode === 'ppm') {
+      if (!obsOk || !thOk) return null;
+      return { head: [l.item, l.value], rows: [{ cells: [l.ppm, fppm(ppmError(obs, th))] }, { cells: [l.deltaDa, (obs - th >= 0 ? '+' : '') + (obs - th).toFixed(6)] }] };
     }
     if (!obsOk) return null;
     const M = cm.mass;
@@ -103,9 +120,9 @@ export function MassCalculator({ lang }: { lang: 'zh' | 'en' }) {
         return { cells: [a.name, f6(neutralFromMz(obs, a)), f6(th), fppm(p)], hit: tolOk && Math.abs(p) <= tol };
       }),
     };
-  }, [mode, fm.mass, cm.mass, obs, obsOk, tol, tolOk, adducts, l]);
+  }, [mode, fm.mass, cm.mass, obs, obsOk, th, thOk, tol, tolOk, adducts, l]);
 
-  const neutral = mode === 'formula' ? fm.mass : cm.mass;
+  const neutral = mode === 'formula' ? fm.mass : mode === 'mz' ? cm.mass : undefined;
   const cols = table ? (table.head.length === 2 ? 'minmax(120px,1fr) minmax(120px,1fr)' : 'minmax(110px,1fr) repeat(2,minmax(110px,1fr)) minmax(80px,0.7fr)') : '';
 
   const copy = async () => {
@@ -134,6 +151,9 @@ export function MassCalculator({ lang }: { lang: 'zh' | 'en' }) {
             <button className={mode === 'mz' ? 'on' : ''} onClick={() => setMode('mz')}>
               {l.byMz}
             </button>
+            <button className={mode === 'ppm' ? 'on' : ''} onClick={() => setMode('ppm')}>
+              {l.byPpm}
+            </button>
           </div>
         </div>
 
@@ -149,6 +169,19 @@ export function MassCalculator({ lang }: { lang: 'zh' | 'en' }) {
             />
             {err(fm.error)}
           </label>
+        ) : mode === 'ppm' ? (
+          <>
+            <label className="fl">
+              {l.obsMz}
+              <input className={'fld num' + (mzText.trim() && !obsOk ? ' bad' : '')} style={num} inputMode="decimal" value={mzText} onChange={(e) => setMzText(e.target.value)} autoComplete="off" />
+              {err(mzText.trim() && !obsOk ? l.badMz : undefined)}
+            </label>
+            <label className="fl">
+              {l.thMz}
+              <input className={'fld num' + (thText.trim() && !thOk ? ' bad' : '')} style={num} inputMode="decimal" value={thText} onChange={(e) => setThText(e.target.value)} autoComplete="off" />
+              {err(thText.trim() && !thOk ? l.badMz : undefined)}
+            </label>
+          </>
         ) : (
           <>
             <label className="fl">
@@ -188,7 +221,7 @@ export function MassCalculator({ lang }: { lang: 'zh' | 'en' }) {
           </>
         )}
 
-        <div className="fl">
+        {mode !== 'ppm' && <div className="fl">
           {l.ionMode}
           <div className="seg" style={{ alignSelf: 'flex-start' }}>
             <button className={ion === 'positive' ? 'on' : ''} onClick={() => setIon('positive')}>
@@ -201,7 +234,7 @@ export function MassCalculator({ lang }: { lang: 'zh' | 'en' }) {
               {l.both}
             </button>
           </div>
-        </div>
+        </div>}
       </div>
 
       <div className="card" style={{ flex: '999 1 580px' }}>
@@ -218,10 +251,10 @@ export function MassCalculator({ lang }: { lang: 'zh' | 'en' }) {
             {copied ? <Check /> : <Copy />}
           </button>
         </div>
-        <div className="kv" style={{ alignItems: 'baseline' }}>
+        {mode !== 'ppm' && <div className="kv" style={{ alignItems: 'baseline' }}>
           <span>{l.neutral}</span>
           <span style={{ ...num, fontWeight: 600 }}>{neutral !== undefined ? f6(neutral) : l.empty}</span>
-        </div>
+        </div>}
         {table ? (
           <div role="table">
             <div className="tr th" role="row" style={{ gridTemplateColumns: cols }}>

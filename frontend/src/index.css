@@ -568,3 +568,50 @@ a {
 }
 
 :root[data-theme="dark"] .lablogo { background: #fff; border-radius: 6px; padding: 4px 6px; }
+
+/* v4 (2026-12-09): horizontal flow bar, project menu with dates, parameter hints. */
+:root { --color-ok: #1f8a4c; }
+:root[data-theme="dark"] { --color-ok: #5fd08f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --color-ok: #5fd08f; } }
+@layer components {
+  .wf-head { gap: 6px; }
+  .wf-head .btn { height: 34px; }
+  .mi.two { min-height: 46px; padding-top: 5px; padding-bottom: 5px; }
+  .mi.two small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--color-mute); }
+
+  .flowbar { padding: 18px 16px 14px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-bg); }
+  .flowbar ol { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+  .flowbar li { position: relative; min-width: 0; }
+  .flowbar li > button { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 4px 6px 6px; border: 0; border-radius: 8px; background: none; color: var(--color-ink); cursor: pointer; text-align: center; }
+  .flowbar li > button:hover { background: var(--color-side); }
+  .flowbar li > button b { max-width: 100%; font-size: 13px; font-weight: 500; }
+  .flowbar li > button small { max-width: 100%; font-size: 11.5px; color: var(--color-mute); }
+  .flowbar li.on > button b { font-weight: 700; }
+  .flowbar .node { position: relative; z-index: 1; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--color-bd2); background: var(--color-bg); color: var(--color-mute); font-size: 13px; font-weight: 600; }
+  .flowbar .node svg { width: 16px; height: 16px; }
+  .flowbar li.ready .node { border-color: var(--color-pri); color: var(--color-pri); }
+  .flowbar li.run .node { border-color: var(--color-run); color: var(--color-run); }
+  .flowbar li.run small { color: var(--color-run); }
+  .flowbar li.done .node { border-color: var(--color-ok); background: var(--color-ok); color: #fff; }
+  .flowbar li.done small { color: var(--color-ok); }
+  .flowbar li.bad .node { border-color: var(--color-err); background: var(--color-err); color: #fff; }
+  .flowbar li.bad small { color: var(--color-err); }
+  .flowbar li.on .node { box-shadow: 0 0 0 3px var(--color-bg), 0 0 0 5px var(--color-pri); }
+  /* connector: from the right edge of this node to the left edge of the next */
+  .flowbar .link { position: absolute; top: 21px; left: calc(50% + 24px); right: calc(-50% + 24px); height: 2px; background: var(--color-line); pointer-events: none; }
+  .flowbar .link svg { position: absolute; right: -5px; top: -7px; width: 16px; height: 16px; color: var(--color-bd2); }
+  .flowbar li.done .link { background: var(--color-ok); }
+  .flowbar li.done .link svg { color: var(--color-ok); }
+  .flowbar li.bad .link { background: var(--color-err); }
+  .flowbar li.bad .link svg { color: var(--color-err); }
+
+  .plabel { display: inline-flex; align-items: center; gap: 6px; color: var(--color-ink); font-weight: 500; }
+  .hint { display: inline-grid; place-items: center; width: 16px; height: 16px; color: var(--color-mute); cursor: help; border-radius: 50%; }
+  .hint svg { width: 14px; height: 14px; }
+  .hint:hover, .hint:focus-visible { color: var(--color-pri); outline: none; }
+  .fld.num { width: 160px; max-width: 200px; min-width: 120px; }
+  .res-empty { display: grid; place-items: center; padding: 26px 0; color: var(--color-line); }
+  .res-empty svg { width: 34px; height: 34px; }
+  .newcard .tile-ic { width: 56px; height: 56px; border-radius: 50%; }
+  .newcard .tile-ic svg { width: 30px; height: 30px; }
+}

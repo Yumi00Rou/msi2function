@@ -120,22 +120,14 @@ export interface Adduct {
 }
 
 const H = MONO_MASS.H;
-const H2O = 2 * MONO_MASS.H + MONO_MASS.O;
 
+// The adducts the workflow uses (spec v2 §3.2-6): negative [M−H]⁻, [M+Cl]⁻; positive [M+H]⁺, [M+Na]⁺, [M+K]⁺.
 export const ADDUCTS: readonly Adduct[] = [
   { name: '[M+H]+', polarity: 'positive', mult: 1, charge: 1, delta: H },
   { name: '[M+Na]+', polarity: 'positive', mult: 1, charge: 1, delta: MONO_MASS.Na },
   { name: '[M+K]+', polarity: 'positive', mult: 1, charge: 1, delta: MONO_MASS.K },
-  { name: '[M+NH4]+', polarity: 'positive', mult: 1, charge: 1, delta: MONO_MASS.N + 4 * H },
-  { name: '[M+H-H2O]+', polarity: 'positive', mult: 1, charge: 1, delta: H - H2O },
-  { name: '[M+2H]2+', polarity: 'positive', mult: 1, charge: 2, delta: 2 * H },
-  { name: '[M]+', polarity: 'positive', mult: 1, charge: 1, delta: 0 },
   { name: '[M-H]-', polarity: 'negative', mult: 1, charge: -1, delta: -H },
   { name: '[M+Cl]-', polarity: 'negative', mult: 1, charge: -1, delta: MONO_MASS.Cl },
-  { name: '[M+HCOO]-', polarity: 'negative', mult: 1, charge: -1, delta: monoisotopicMass({ C: 1, H: 1, O: 2 }) },
-  { name: '[M+CH3COO]-', polarity: 'negative', mult: 1, charge: -1, delta: monoisotopicMass({ C: 2, H: 3, O: 2 }) },
-  { name: '[M-H-H2O]-', polarity: 'negative', mult: 1, charge: -1, delta: -H - H2O },
-  { name: '[M-2H]2-', polarity: 'negative', mult: 1, charge: -2, delta: -2 * H },
 ];
 
 export function adductsFor(mode: IonModeSel): Adduct[] {

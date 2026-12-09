@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Check, ChevronDown, ChevronRight, FileDown, FolderOpen, LayoutGrid, Loader2, Lock, Pencil, Play, Plus, RotateCcw, Square, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BarChart3, Check, ChevronDown, ChevronRight, FileCode2, FolderOpen, LayoutGrid, Loader2, Lock, Pencil, Play, Plus, RotateCcw, Square } from 'lucide-react';
+import type { TKey } from '../../i18n';
 import { STEP_IDS, STEP_STAGES, type Project, type Script, type StepId } from '../../api/types';
 import { api, toApiError } from '../../api/api';
 import { store } from '../../store/store';
@@ -106,29 +107,20 @@ function NeedRef() {
 function StepInputs({ p, step, onLog }: { p: Project; step: StepId; onLog: () => void }) {
   const { s, t } = useApp();
   const st = store.stepStatus(p, step);
-  const idx = STEP_IDS.indexOf(step);
   const rec = p.steps[step];
   const needRef = store.needsRef(step) && !store.tool('ref')?.installed;
   const noMsi = !store.tool('msi')?.installed;
   const imp = s.imports[p.id];
   const { reference, comparison } = p.params.s2;
-  const regionsOk = !!p.labels && !!reference && !!comparison && reference !== comparison;
   const errMsg = st === 'failed' ? errorLine(s.job?.projectId === p.id ? s.jobLog : rec?.lastRun ? (s.runLogs[rec.lastRun] ?? []) : []) : null;
 
+  // Only notes that need an action stay; why a step cannot run is the Run button's tooltip.
   let note: string | null = null;
   let fix: { label: string; run: () => void } | null = null;
-  if (st === 'running' || st === 'failed' || st === 'insufficient') note = null;
+  if (st === 'running' || st === 'failed' || st === 'insufficient' || needRef) note = null;
   else if (noMsi) { note = t('ntTool'); fix = { label: t('openComponents'), run: () => store.set({ dialog: { kind: 'prefs', tab: 'components' } }) }; }
-  else if (needRef) note = null;
-  else if (st === 'off') note = t('ntOff');
-  else if (st === 'stopped') note = t('ntStopped');
-  else if (step === 's1') note = p.data ? (st === 'done' ? t('ntDone') : st === 'stale' ? t('ntStale') : t('ntReady')) : t('ntNeedData');
-  else if (!p.labels) { note = t('ntNeedLabels'); fix = { label: t('importLabels'), run: () => void store.importLabels() }; }
-  else if (!regionsOk) note = t('sameRegion');
-  else if (st === 'blocked') note = s.job?.projectId === p.id ? t('lg_blocked') : t('ntWait', { n: stepNo(STEP_IDS[idx - 1]) });
+  else if (step !== 's1' && p.data && !p.labels) { note = t('ntNeedLabels'); fix = { label: t('importLabels'), run: () => void store.importLabels() }; }
   else if (st === 'stale') note = t('ntStale');
-  else if (st === 'done') note = (step === 's2' || step === 's3' ? `${t('ntRegions', { a: reference, b: comparison })} ` : '') + t('ntDone');
-  else note = (step === 's2' || step === 's3' ? `${t('ntRegions', { a: reference, b: comparison })} ` : '') + t('ntReady');
 
   return (
     <div className="step-inputs">
@@ -252,23 +244,26 @@ function ProjectPicker() {
   );
 }
 
-/** Project title with a switch menu. */
+/** Project title with a switch menu; each entry shows when it was last modified. */
 function ProjectSwitch({ p }: { p: Project }) {
   const { s, t } = useApp();
   return (
-    <div style={{ position: 'relative' }}>
-      <button className="pswitch" aria-haspopup="menu" aria-expanded={s.projMenu} title={t('switchProject')} onClick={() => store.set({ projMenu: !s.projMenu })}>
+    <div style={{ position: 'relative', minWidth: 0 }}>
+      <button className="pswitch" aria-haspopup="menu" aria-expanded={s.projMenu} title={p.name} onClick={() => store.set({ projMenu: !s.projMenu })}>
         <span className="ell">{p.name}</span>
         <ChevronDown />
       </button>
       {s.projMenu && (
         <>
           <button aria-label={t('close')} onClick={() => store.set({ projMenu: false })} style={{ position: 'fixed', inset: 0, border: 0, background: 'transparent', cursor: 'default', zIndex: 29 }} />
-          <div role="menu" className="menu" style={{ top: 44, left: 0 }}>
-            {s.projects.map((x) => (
-              <button key={x.id} className="mi" role="menuitem" onClick={() => { store.set({ projMenu: false }); store.openProject(x.id); }}>
-                <span className="ell" style={{ flex: '1 1 auto' }}>{x.name}</span>
-                {x.id === p.id && <Check style={{ width: 14, height: 14 }} />}
+          <div role="menu" className="menu" style={{ top: 46, left: 0, width: 320 }}>
+            {[...s.projects].sort((a, b) => (b.modified ?? b.created).localeCompare(a.modified ?? a.created)).map((x) => (
+              <button key={x.id} className="mi two" role="menuitem" title={x.name} onClick={() => { store.set({ projMenu: false }); store.openProject(x.id); }}>
+                <span className="min-w-0" style={{ flex: '1 1 auto' }}>
+                  <span className="ell" style={{ display: 'block' }}>{x.name}</span>
+                  <small>{t('modifiedAt', { d: fmtDate(x.modified ?? x.created) })}</small>
+                </span>
+                {x.id === p.id && <Check style={{ width: 14, height: 14, flex: 'none' }} />}
               </button>
             ))}
             <div style={{ height: 1, background: 'var(--color-line-2)', margin: '6px 0' }} />
@@ -281,59 +276,42 @@ function ProjectSwitch({ p }: { p: Project }) {
   );
 }
 
-const STEP_ICON: Record<string, ReactNode> = {
-  done: <Check />, failed: <X />, running: <Loader2 className="spin" />, insufficient: <Check />, stale: <RotateCcw />,
-};
+/** Visual state of a step in the flow bar (colour plus icon, never colour alone). */
+function flowState(st: string): { cls: string; icon: ReactNode | null; key: TKey } {
+  switch (st) {
+    case 'done': return { cls: 'done', icon: <Check />, key: 'st_done' };
+    case 'insufficient': return { cls: 'done', icon: <Check />, key: 'st_insufficient' };
+    case 'failed': return { cls: 'bad', icon: <AlertTriangle />, key: 'st_failed' };
+    case 'running': return { cls: 'run', icon: <Loader2 className="spin" />, key: 'st_running' };
+    case 'ready': return { cls: 'ready', icon: null, key: 'st_ready' };
+    case 'stale': return { cls: 'ready', icon: <RotateCcw />, key: 'st_stale' };
+    case 'stopped': return { cls: 'wait', icon: null, key: 'st_stopped' };
+    default: return { cls: 'wait', icon: null, key: 'flowWaiting' };
+  }
+}
 
-/** Vertical stepper 1 → 6 with Run all and the full script at the bottom. */
-function Stepper({ p, step }: { p: Project; step: StepId }) {
+/** Horizontal flow: six nodes joined by arrows; click any node to open it. */
+function FlowBar({ p, step }: { p: Project; step: StepId }) {
   const { s, t } = useApp();
-  const locked = !!s.job && s.job.projectId === p.id;
-  const runAllList = store.runAllList(p);
-  const allBlocker = runAllList.length ? store.blocker(p, runAllList[0], { allowBlocked: true }) : 'nothing';
-  const mac = s.env?.platform === 'darwin';
-  const [busy, setBusy] = useState(false);
-  const fullScript = async () => {
-    setBusy(true);
-    try {
-      const sc = await api.PipelineScript(p.id);
-      await store.saveText(sc.name, sc.code);
-    } catch (e) {
-      store.fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
-    <nav className="stepper" aria-label={t('runPlan')}>
+    <nav className="flowbar" aria-label={t('workflow')}>
       <ol>
         {STEP_IDS.map((id, i) => {
           const st = store.stepStatus(p, id);
-          const cls = st === 'done' || st === 'insufficient' ? 'done' : st === 'running' ? 'run' : st === 'failed' ? 'bad' : st === 'stale' ? 'stale' : st === 'off' ? 'off' : '';
+          const f = flowState(st);
+          const label = st === 'running' && s.job ? `${t('st_running')} ${Math.round(s.job.fraction * 100)}%` : t(f.key);
           return (
-            <li key={id} className={`${cls} ${id === step ? 'on' : ''}`}>
-              <button className="sbtn" aria-current={id === step ? 'step' : undefined} onClick={() => store.selectStep(id)}>
-                <span className="node">{STEP_ICON[st] ?? i + 1}</span>
-                <span className="min-w-0">
-                  <b className="ell">{t(id)}</b>
-                  <small>{st === 'running' && s.job ? `${t('st_running')} · ${Math.round(s.job.fraction * 100)}%` : t(`st_${st}` as 'st_done')}</small>
-                </span>
+            <li key={id} className={`${f.cls} ${id === step ? 'on' : ''}`}>
+              <button aria-current={id === step ? 'step' : undefined} title={`${stepNo(id)} ${t(id)} · ${label}`} onClick={() => store.selectStep(id)}>
+                <span className="node">{f.icon ?? i + 1}</span>
+                <b className="ell">{t(id)}</b>
+                <small className="ell">{label}</small>
               </button>
-              <label className="inplan" title={t('inPlan')}>
-                <input type="checkbox" aria-label={`${t('inPlan')} · ${t(id)}`} checked={p.plan.includes(id)} disabled={locked} onChange={() => void store.togglePlan(id)} />
-              </label>
+              {i < STEP_IDS.length - 1 && <span className="link" aria-hidden="true"><ArrowRight /></span>}
             </li>
           );
         })}
       </ol>
-      <div className="stepper-foot">
-        {s.job && s.job.projectId === p.id ? (
-          <button className="btn" onClick={() => void store.stopRun()}><Square />{t('stop')}</button>
-        ) : (
-          <button className="btn" disabled={!!allBlocker} title={allBlocker && allBlocker !== 'busy' && allBlocker !== 'nothing' ? allBlocker : `${t('runAll')} (${mac ? '⇧⌘R' : 'Ctrl F5'})`} onClick={() => void store.runAll()}><Play />{t('runAll')}</button>
-        )}
-        <button className="btn" disabled={busy || !p.data} title={p.data ? t('dlPipelineT') : t('ntNeedData')} onClick={() => void fullScript()}><FileDown />pipeline.R</button>
-      </div>
     </nav>
   );
 }
@@ -372,7 +350,7 @@ function Fold({ title, open, onToggle, extra, children }: { title: string; open:
   );
 }
 
-/** Workflow: picker when no project is open, otherwise stepper + step detail. */
+/** Workflow: picker when no project is open, otherwise top row, flow bar and step detail. */
 export function Workflow() {
   const { s, t } = useApp();
   const p = store.current;
@@ -380,8 +358,9 @@ export function Workflow() {
   const lastRun = p?.steps[step]?.lastRun;
   const [tab, setTab] = useState<'params' | 'code'>('params');
   const [editing, setEditing] = useState<Record<string, boolean>>({});
-  const [openRes, setOpenRes] = useState(true);
+  const [resOpen, setResOpen] = useState<Record<string, boolean>>({});
   const [openLog, setOpenLog] = useState(false);
+  const [dl, setDl] = useState(false);
   useEffect(() => {
     if (lastRun) void store.loadRunLog(lastRun);
   }, [lastRun]);
@@ -391,6 +370,7 @@ export function Workflow() {
   const job = s.job && s.job.projectId === p.id ? s.job : null;
   const st = store.stepStatus(p, step);
   const ran = ['done', 'insufficient'].includes(st);
+  const hasResult = ['done', 'insufficient', 'stale'].includes(p.steps[step]?.status ?? '');
   const ekey = `${p.id}:${step}`;
   const readOnly = ran && !editing[ekey];
   const runBlocker = store.blocker(p, step);
@@ -398,6 +378,20 @@ export function Workflow() {
   const stale = s.staleWarn[p.id] && STEP_IDS.some((id) => p.steps[id]?.status === 'stale');
   const logLines = job ? s.jobLog : lastRun ? (s.runLogs[lastRun] ?? []) : [];
   const mac = s.env?.platform === 'darwin';
+  const allList = STEP_IDS.filter((id) => p.steps[id]?.status !== 'done');
+  const allBlocker = allList.length ? store.blocker(p, allList[0], { allowBlocked: true }) : t('allDone');
+  const openRes = resOpen[ekey] ?? hasResult;
+  const fullScript = async () => {
+    setDl(true);
+    try {
+      const sc = await api.PipelineScript(p.id);
+      await store.saveText(sc.name, sc.code);
+    } catch (e) {
+      store.fail(e);
+    } finally {
+      setDl(false);
+    }
+  };
 
   return (
     <>
@@ -405,7 +399,15 @@ export function Workflow() {
         <ProjectSwitch p={p} />
         <span style={{ flex: '1 1 auto' }} />
         <button className="ibtn" title={t('projectFolderT')} aria-label={t('projectFolderT')} onClick={() => void store.openProjectFolder(p.id)}><FolderOpen /></button>
+        {job ? (
+          <button className="btn" onClick={() => void store.stopRun()}><Square />{t('stop')}</button>
+        ) : (
+          <button className="btn" disabled={!!allBlocker} title={allBlocker && allBlocker !== 'busy' ? allBlocker : `${t('runAll')} (${mac ? '⇧⌘R' : 'Ctrl F5'})`} onClick={() => void store.runAll()}><Play />{t('runAll')}</button>
+        )}
+        <button className="ibtn" disabled={dl || !p.data} title={p.data ? t('dlPipelineT') : t('ntNeedData')} aria-label={t('dlPipelineT')} onClick={() => void fullScript()}><FileCode2 /></button>
       </div>
+
+      <FlowBar p={p} step={step} />
 
       {stale && (
         <div className="note" style={{ margin: 0, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 }} role="status">
@@ -414,46 +416,45 @@ export function Workflow() {
         </div>
       )}
 
-      <div className="wf-layout">
-        <Stepper p={p} step={step} />
-        <section className="wf-detail" aria-label={t(step)}>
-          <div className="wf-detail-h">
-            <div className="min-w-0">
-              <div className="eyebrow">{t('step')} {stepNo(step)}</div>
-              <h1>{t(step)}<Status status={st} t={t} /></h1>
-            </div>
-            <button className="btn p" disabled={!!runBlocker} title={runBlocker && runBlocker !== 'busy' ? runBlocker : mac ? '⌘R' : 'F5'} onClick={() => void store.runSteps([step])}>
+      <section className="wf-detail" aria-label={t(step)}>
+        <div className="wf-detail-h">
+          <div className="min-w-0">
+            <div className="eyebrow">{t('step')} {stepNo(step)}</div>
+            <h1>{t(step)}<Status status={st} t={t} /></h1>
+          </div>
+          <span title={runBlocker && runBlocker !== 'busy' ? runBlocker : mac ? '⌘R' : 'F5'}>
+            <button className="btn p" disabled={!!runBlocker} onClick={() => void store.runSteps([step])}>
               <Play />{st === 'running' ? t('st_running') : isDone ? t('rerunStep') : t('runStep')}
             </button>
-          </div>
-          <div className="tabs" role="tablist">
-            <button role="tab" aria-selected={tab === 'params'} className={tab === 'params' ? 'chosen' : ''} onClick={() => setTab('params')}>{t('parameters')}</button>
-            <button role="tab" aria-selected={tab === 'code'} className={tab === 'code' ? 'chosen' : ''} onClick={() => setTab('code')}>{t('rCode')}</button>
-            <span className="tabs-spacer" />
-            {tab === 'params' && ran && (
-              readOnly ? (
-                <button className="ibtn" title={t('editParams')} aria-label={t('editParams')} disabled={!!job} onClick={() => setEditing((e) => ({ ...e, [ekey]: true }))}><Pencil /></button>
-              ) : (
-                <button className="ibtn" title={t('lockParams')} aria-label={t('lockParams')} onClick={() => setEditing((e) => ({ ...e, [ekey]: false }))}><Lock /></button>
-              )
-            )}
-          </div>
-          {tab === 'params' ? (
-            <div className="wf-tab">
-              <StepInputs p={p} step={step} onLog={() => setOpenLog(true)} />
-              <ParamFields p={p} step={step} readOnly={readOnly} />
-            </div>
-          ) : (
-            <div className="wf-tab code"><StepCode p={p} step={step} /></div>
+          </span>
+        </div>
+        <div className="tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'params'} className={tab === 'params' ? 'chosen' : ''} onClick={() => setTab('params')}>{t('parameters')}</button>
+          <button role="tab" aria-selected={tab === 'code'} className={tab === 'code' ? 'chosen' : ''} onClick={() => setTab('code')}>{t('rCode')}</button>
+          <span className="tabs-spacer" />
+          {tab === 'params' && ran && (
+            readOnly ? (
+              <button className="ibtn" title={t('editParams')} aria-label={t('editParams')} disabled={!!job} onClick={() => setEditing((e) => ({ ...e, [ekey]: true }))}><Pencil /></button>
+            ) : (
+              <button className="ibtn" title={t('lockParams')} aria-label={t('lockParams')} onClick={() => setEditing((e) => ({ ...e, [ekey]: false }))}><Lock /></button>
+            )
           )}
-          <Fold title={t('results')} open={openRes} onToggle={() => setOpenRes(!openRes)}>
-            <StepResult p={p} step={step} />
-          </Fold>
-          <Fold title={t('log')} open={openLog} onToggle={() => setOpenLog(!openLog)} extra={<span className="mut" style={{ fontSize: 12 }}>{t('logLines', { n: logLines.length })}</span>}>
-            <LogPanel lines={logLines} t={t} bare path={s.settings.advanced && (job || lastRun) ? `runs/${lastRun ?? '[run-id]'}/run.log` : undefined} />
-          </Fold>
-        </section>
-      </div>
+        </div>
+        {tab === 'params' ? (
+          <div className="wf-tab">
+            <StepInputs p={p} step={step} onLog={() => setOpenLog(true)} />
+            <ParamFields p={p} step={step} readOnly={readOnly} />
+          </div>
+        ) : (
+          <div className="wf-tab code"><StepCode p={p} step={step} /></div>
+        )}
+        <Fold title={t('results')} open={openRes} onToggle={() => setResOpen((r) => ({ ...r, [ekey]: !openRes }))}>
+          {hasResult || st === 'running' ? <StepResult p={p} step={step} /> : <div className="res-empty" aria-label={t('results')}><BarChart3 /></div>}
+        </Fold>
+        <Fold title={t('log')} open={openLog} onToggle={() => setOpenLog(!openLog)} extra={<span className="mut" style={{ fontSize: 12 }}>{t('logLines', { n: logLines.length })}</span>}>
+          <LogPanel lines={logLines} t={t} bare path={s.settings.advanced && (job || lastRun) ? `runs/${lastRun ?? '[run-id]'}/run.log` : undefined} />
+        </Fold>
+      </section>
     </>
   );
 }

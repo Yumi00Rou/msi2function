@@ -86,7 +86,7 @@ export function StepResult({ p, step }: { p: Project; step: StepId }) {
 
   if (!hasResult) {
     return (
-      <div className="empty-state">{st === 'running' ? t('previewRunning') : t('previewEmpty')}</div>
+      st === 'running' ? <div className="empty-state">{t('previewRunning')}</div> : null
     );
   }
   if (!manifest) return <Loading entry={mEntry} />;

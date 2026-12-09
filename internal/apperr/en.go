@@ -63,6 +63,7 @@ var en = map[string]string{
 	"找不到项目文件夹。":                                    "The project folder was not found.",
 	"无法打开项目文件夹。":                                   "Could not open the project folder.",
 	"保存位置必须是完整路径。":                                 "The location must be a full path.",
+	"这个位置已有同名项目。":                                  "Name already exists",
 	"保存位置不存在。":                                     "The location does not exist.",
 	"无法在其他位置创建项目。":                                 "Projects cannot be created in another location.",
 	"无法记录项目位置。":                                    "Could not record the project location.",

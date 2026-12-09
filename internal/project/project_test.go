@@ -167,9 +167,12 @@ func TestStoreCRUD(t *testing.T) {
 	if err != nil || a.ID != "liver-demo" {
 		t.Fatalf("a=%+v err=%v", a, err)
 	}
-	b, _ := s.Create("Liver demo", "", 4)
-	if b.ID != "liver-demo-2" {
-		t.Errorf("duplicate id = %s", b.ID)
+	if _, err := s.Create("liver demo", "", 4); err == nil {
+		t.Error("duplicate name in the same location accepted")
+	}
+	b, err := s.Create("Liver-demo", "", 4) // different name, same folder slug
+	if err != nil || b.ID != "liver-demo-2" {
+		t.Errorf("slug clash id = %v err=%v", b, err)
 	}
 	c, err := s.Create("肝脏 项目", "", 4)
 	if err != nil || !paths.SafeID(c.ID) || c.Name != "肝脏 项目" {
