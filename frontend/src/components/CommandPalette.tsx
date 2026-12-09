@@ -36,7 +36,6 @@ export function CommandPalette() {
         title: t('gProject'),
         items: [
           { label: `${t('newProject')}…`, run: () => store.set({ dialog: { kind: 'new' } }), key: `${mod}N` },
-          { label: `${t('openFolder')}…`, run: () => store.set({ dialog: { kind: 'folder' } }), key: `${mod}O` },
           ...(p
             ? [
                 { label: t('addData'), run: () => void store.addData(), key: `${mod}I` },
@@ -52,6 +51,7 @@ export function CommandPalette() {
         title: t('gApp'),
         items: [
           { label: `${t('prefs')}…`, run: () => store.set({ dialog: { kind: 'prefs' } }), key: `${mod},` },
+          { label: `${t('components')}…`, run: () => store.set({ dialog: { kind: 'prefs', tab: 'components' } }) },
           { label: t('otherLang'), run: () => void store.setLang(s.lang === 'zh' ? 'en' : 'zh') },
           { label: t('adv'), run: () => void store.saveSettings({ ...s.settings, advanced: !s.settings.advanced }) },
           { label: t('shortcuts'), run: () => { store.set({ helpTopic: 'keys' }); store.go('help'); } },

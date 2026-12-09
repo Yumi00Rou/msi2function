@@ -8,6 +8,7 @@ import {
   type ApiError,
   type Env,
   type HFTokenInfo,
+  type StorageInfo,
   type Project,
   type ProjectParams,
   type ResultPayload,
@@ -37,11 +38,10 @@ export const PAGES: PageId[] = ['home', 'projects', 'workflow', 'tools', 'runs',
 
 export type Dialog =
   | { kind: 'new' }
-  | { kind: 'folder' }
   | { kind: 'rename'; id: string }
   | { kind: 'delete'; id: string }
   | { kind: 'uninstall'; toolId: ToolId }
-  | { kind: 'prefs'; tab?: 'general' | 'data' };
+  | { kind: 'prefs'; tab?: 'general' | 'components' | 'data' };
 
 export interface Job {
   jobId: string;
@@ -99,9 +99,10 @@ export interface AppState {
   runScope: 'this' | 'all';
   helpTopic: string;
   projPick: string | null;
-  demoBusy: boolean;
   /** Hugging Face token state (null until loaded). */
   hfToken: HFTokenInfo | null;
+  /** Sidebar storage block and project sizes (null until computed). */
+  storage: StorageInfo | null;
 }
 
 export const LOG_LIMIT = 2000;
@@ -149,8 +150,8 @@ export class AppStore {
     runScope: 'this',
     helpTopic: 'start',
     projPick: null,
-    demoBusy: false,
     hfToken: null,
+    storage: null,
   };
 
   private listeners = new Set<() => void>();
@@ -192,9 +193,10 @@ export class AppStore {
       ]);
       const q = new URLSearchParams(window.location.search);
       const lang = (q.get('lang') as Lang) || settings.lang || 'zh';
-      const currentId = q.get('project') ?? projects[0]?.id ?? null;
+      const currentId = q.get('project') ?? (settings.restoreLast ? projects[0]?.id ?? null : null);
       this.set({ env, settings, lang, projects, tools, runs, currentId, booted: true });
       void this.refreshHFToken();
+      void this.refreshStorage();
       this.applyTheme((q.get('theme') as Theme) || settings.theme || 'system');
       document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
       await this.applyDemo(q);
@@ -268,6 +270,7 @@ export class AppStore {
       });
       if (e.status === 'done' && !continues) this.set((s) => ({ staleWarn: { ...s.staleWarn, [job.projectId]: false } }));
       await Promise.all([this.refreshProject(job.projectId), this.refreshRuns()]);
+      if (!continues) void this.refreshStorage();
     });
     onEvent('import:progress', (e) => this.set((s) => ({ imports: { ...s.imports, [e.projectId]: { copied: e.copied, total: e.total } } })));
     onEvent('tool:progress', (e) =>
@@ -351,7 +354,7 @@ export class AppStore {
     this.set({ toast: { text, ...opts } });
     this.toastTimer = window.setTimeout(() => this.set({ toast: null }), opts.error ? 7000 : 4200);
   }
-  private fail(e: unknown) {
+  fail(e: unknown) {
     const err = toApiError(e);
     this.toast(err.message, { error: true });
     if (err.detail) console.warn('[MSI2Function]', err.detail);
@@ -383,7 +386,6 @@ export class AppStore {
     if (!p) return;
     this.set({ currentId: id, projMenu: false, palette: false });
     if (page) this.go(page);
-    this.toast(this.t('toOpened', { n: p.name }));
   }
   // ---------------------------------------------------------------- appearance
   private themeMq: MediaQueryList | null = null;
@@ -450,33 +452,43 @@ export class AppStore {
   }
 
   // ---------------------------------------------------------------- projects
-  async createProject(name: string, desc: string) {
+  /** Sizes are walked in Go; the UI keeps working while this runs. */
+  async refreshStorage() {
     try {
-      const p = await api.CreateProject(name, desc);
-      this.set((s) => ({ projects: [...s.projects, p], currentId: p.id, dialog: null, projPick: p.id, selStep: { ...s.selStep, [p.id]: 's1' } }));
-      this.go('workflow');
-      this.toast(this.t('toCreated', { n: p.name }));
+      this.set({ storage: await api.StorageInfo() });
+    } catch {
+      /* the storage block simply stays as it was */
+    }
+  }
+  /** Leaves the current project: Workflow shows the project picker. */
+  closeProject() {
+    this.set({ currentId: null, projMenu: false });
+    this.go('workflow');
+  }
+  async chooseFolder(title: string): Promise<string> {
+    try {
+      return await api.ChooseFolder(title);
+    } catch (e) {
+      this.fail(e);
+      return '';
+    }
+  }
+  async saveText(name: string, content: string) {
+    try {
+      const path = await api.SaveTextFile(name, content);
+      if (path) this.toast(this.t('toSaved', { n: path }));
     } catch (e) {
       this.fail(e);
     }
   }
-  async createDemoProject() {
-    if (this.state.demoBusy) return;
-    this.set({ demoBusy: true });
+  async createProject(name: string, location: string) {
     try {
-      const p = await api.CreateDemoProject();
-      // The demo import emits import:progress like AddData; clear it so the data card does not stay at 100 %.
-      this.set((s) => {
-        const imports = { ...s.imports };
-        delete imports[p.id];
-        return { imports, projects: [...s.projects, p], currentId: p.id, dialog: null, projPick: p.id, selStep: { ...s.selStep, [p.id]: 's1' } };
-      });
+      const p = await api.CreateProject(name, location);
+      this.set((s) => ({ projects: [...s.projects, p], currentId: p.id, dialog: null, projPick: p.id, selStep: { ...s.selStep, [p.id]: 's1' } }));
       this.go('workflow');
-      this.toast(this.t('toDemo', { n: p.name }));
+      void this.refreshStorage();
     } catch (e) {
       this.fail(e);
-    } finally {
-      this.set({ demoBusy: false });
     }
   }
   async renameProject(id: string, name: string) {
@@ -502,6 +514,7 @@ export class AppStore {
         };
       });
       this.toast(this.t('toDeleted'));
+      void this.refreshStorage();
     } catch (e) {
       this.fail(e);
     }

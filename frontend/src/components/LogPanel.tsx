@@ -9,12 +9,21 @@ const colour = (l: string) => {
 };
 
 /** Shows the last lines of a run log (the store keeps at most 2000). Auto-scrolls while following. */
-export function LogPanel({ lines, t, title, path }: { lines: string[]; t: T; title?: string; path?: string }) {
+export function LogPanel({ lines, t, title, path, bare }: { lines: string[]; t: T; title?: string; path?: string; bare?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [lines.length]);
+  if (bare) {
+    return (
+      <div ref={box} className="log" style={{ padding: '10px 18px 14px', maxHeight: 280, overflowY: 'auto' }}>
+        {path && <div className="mut" style={{ fontFamily: 'var(--font-sans)', paddingBottom: 6 }}>{path}</div>}
+        {lines.length === 0 && <div className="mut" style={{ fontFamily: 'var(--font-sans)' }}>{t('logEmpty')}</div>}
+        {lines.map((l, i) => <div key={i} style={{ color: colour(l) }}>{l}</div>)}
+      </div>
+    );
+  }
   return (
     <section className="card">
       <div className="ch">

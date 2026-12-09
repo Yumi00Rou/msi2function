@@ -126,7 +126,7 @@ s3–s5 差异特征为 0 时退出码仍是 0，manifest 里 `counts.de_feature
 
 ## 8. Go ⇄ 前端
 
-绑定方法（立即返回）：`ListProjects, GetProject, CreateProject, RenameProject, DeleteProject, OpenProjectFolder（在资源管理器 / 访达中打开项目文件夹）, AddData, ImportLabels, SaveParams, RunSteps, StopRun, ListTools, InstallTool, UninstallTool, CancelToolJob, LaunchShiny, StopShiny, ListRuns, GetRunLog, GetResult, GetSettings, SaveSettings, Env`。
+绑定方法（立即返回）：`ListProjects, GetProject, CreateProject, RenameProject, DeleteProject, OpenProjectFolder（在资源管理器 / 访达中打开项目文件夹）, ChooseFolder, StorageInfo（侧边栏存储块与各项目大小）, StepScript / PipelineScript（流程页 R 代码，与 run_stage.R 生成的 pipeline 列表逐项一致）, SaveTextFile, AddData, ImportLabels, SaveParams, RunSteps, StopRun, ListTools, InstallTool, UninstallTool, CancelToolJob, LaunchShiny, StopShiny, ListRuns, GetRunLog, GetResult, GetSettings, SaveSettings, Env`。
 
 事件（Go 推送）：
 
@@ -172,3 +172,5 @@ s3–s5 差异特征为 0 时退出码仍是 0，manifest 里 `counts.de_feature
 18. macOS 上安装分析环境前先检查 Xcode 命令行工具（`xcrun --show-sdk-path`），并把 `SDKROOT` 传给 Cardinal 和 R 包的源码编译。（2026-12-08）
 19. `.gitattributes` 规定 csv/tsv/R/yml 一律 LF。内置示例数据和仓库里的文件在各平台逐字节一致。（2026-12-08）
 20. 参考资源默认来源改为私有 Hugging Face 数据集 `NanyangTechnologicalUniversity/msi2function` 的 `reference/msidataset-reference-2026.12.1.tar.gz`（`settings.DefaultReferenceSource`）。下载需要有读权限的 token。Go 端按顺序查找 token：App 内保存的 `<设置目录>/MSI2Function/hf_token`（0600），环境变量 `HF_TOKEN`，`hf auth login` 写的 `~/.cache/huggingface/token`。token 只发给 https 的 huggingface.co / hf.co；重定向到 CDN 时 Go 会去掉 Authorization 头（`download_test.go` 有测试）。新增 Go 绑定 `HFTokenStatus()` 和 `SaveHFToken(token)`：保存前用 whoami-v2 验证，传空字符串表示移除；返回 `{set, source, hint, user}`，token 本身不会传给前端。401/403/404 各有对应的报错。（2026-12-08）
+
+- 2026-12-09：CreateProject(name, location)：location 为空 = <root>/projects；否则建在 <location>/<id>，记录于 <root>/locations.json（id → 绝对路径），删除项目时一并移除。

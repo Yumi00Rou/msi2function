@@ -1,8 +1,9 @@
-import { Activity, ArrowRight, BookOpen, Check, ChevronRight, FlaskConical, FolderOpen, Microscope, Plus, Play, Users } from 'lucide-react';
+import { ArrowRight, Boxes, Code2, FileStack, FolderPlus, Layers, Microscope, Play, ScanSearch, Upload } from 'lucide-react';
 import { STEP_IDS, type Project } from '../api/types';
+import { APP_NAME } from '../appName';
 import { store } from '../store/store';
 import { useApp } from '../store/useStore';
-import { PageHead, Status, fmtBytes, fmtDate, stepNo } from '../components/ui';
+import { stepNo } from '../components/ui';
 
 export function projectStatus(p: Project): string {
   const s = store.state;
@@ -14,133 +15,152 @@ export function projectStatus(p: Project): string {
   return 'ready';
 }
 
-/** Overview: what MSI2Function is, how to start, and a four-step guide (TidyMass "Overview" layout). */
+/** Stylised ion image of a tissue section: a pixel grid clipped to the section
+ *  outline, two annotated regions and one spectrum. Deterministic (no data). */
+function HeroArt() {
+  const W = 26, H = 20, S = 14;
+  const cells: { x: number; y: number; v: number }[] = [];
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const a = Math.exp(-((i - 8) ** 2 + (j - 8) ** 2) / 30);
+      const b = 0.8 * Math.exp(-((i - 18) ** 2 + (j - 12) ** 2) / 22);
+      const n = 0.12 * Math.sin(i * 1.7 + j * 0.9) * Math.cos(i * 0.6 - j * 1.3);
+      cells.push({ x: i, y: j, v: Math.max(0, Math.min(1, a + b + 0.15 + n)) });
+    }
+  }
+  const ramp = (v: number) => {
+    const stops = [[24, 28, 98], [58, 70, 184], [215, 20, 64], [242, 179, 61], [255, 236, 170]];
+    const k = v * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(k)), f = k - i;
+    const c = stops[i].map((x, n) => Math.round(x + (stops[i + 1][n] - x) * f));
+    return `rgb(${c.join(',')})`;
+  };
+  const tissue = 'M70 26C130 2 236 4 300 30c52 21 74 70 62 124-11 50-50 98-120 116-66 17-150 10-196-34C14 206 6 140 18 96 27 62 40 38 70 26z';
+  return (
+    <svg viewBox="0 0 420 330" className="hero-art" role="img" aria-label="Ion image of a tissue section">
+      <defs>
+        <clipPath id="hero-tissue"><path d={tissue} transform="translate(22 14)" /></clipPath>
+      </defs>
+      <rect x="0" y="0" width="420" height="330" rx="16" fill="#12153f" />
+      <g clipPath="url(#hero-tissue)">
+        {cells.map((c) => <rect key={`${c.x}-${c.y}`} x={22 + c.x * S} y={14 + c.y * S} width={S - 1} height={S - 1} fill={ramp(c.v)} />)}
+      </g>
+      <path d={tissue} transform="translate(22 14)" fill="none" stroke="#fff" strokeOpacity=".85" strokeWidth="2" />
+      <circle cx="134" cy="128" r="46" fill="none" stroke="#fff" strokeDasharray="5 4" strokeWidth="1.6" />
+      <circle cx="274" cy="186" r="40" fill="none" stroke="#b4bbff" strokeDasharray="5 4" strokeWidth="1.6" />
+      <text x="134" y="68" fill="#fff" fontSize="12" textAnchor="middle" fontFamily="inherit">ROI A</text>
+      <text x="274" y="136" fill="#b4bbff" fontSize="12" textAnchor="middle" fontFamily="inherit">ROI B</text>
+      <g transform="translate(250 252)">
+        <rect width="150" height="62" rx="8" fill="#fff" fillOpacity=".95" />
+        <path d="M10 50h22l4-26 4 26h18l3-14 3 14h20l4-36 4 36h14l3-10 3 10h24" fill="none" stroke="#D71440" strokeWidth="1.8" strokeLinejoin="round" />
+        <text x="10" y="14" fontSize="10" fill="#25262b" fontFamily="inherit">m/z 885.55</text>
+      </g>
+    </svg>
+  );
+}
+
+/** Overview: what the app is, what it does, how a project runs, what data it reads. */
 export function Home() {
   const { s, t } = useApp();
-  const msiOk = !!store.tool('msi')?.installed;
-  const refOk = !!store.tool('ref')?.installed;
-  const withData = s.projects.some((p) => p.data && p.labels);
-  const anyDone = s.projects.some((p) => STEP_IDS.every((id) => p.steps[id]?.status === 'done'));
-  const cur = store.current;
-  const recent = [...s.projects].sort((a, b) => (a.id === s.currentId ? -1 : b.id === s.currentId ? 1 : (b.created ?? '').localeCompare(a.created ?? ''))).slice(0, 4);
-
-  const guide = [
-    { n: 1, done: msiOk, title: t('g1T'), desc: t('g1D'), act: { label: t('gOpenTools'), run: () => { store.set({ toolPick: 'msi' }); store.go('tools'); } } },
-    { n: 2, done: refOk, title: t('g2T'), desc: t('g2D'), act: { label: t('gOpenTools'), run: () => { store.set({ toolPick: 'ref' }); store.go('tools'); } } },
-    { n: 3, done: withData, title: t('g3T'), desc: t('g3D'), act: { label: t('gNewProject'), run: () => store.set({ dialog: { kind: 'new' } }) } },
-    { n: 4, done: anyDone, title: t('g4T'), desc: t('g4D'), act: { label: t('gOpenWorkflow'), run: () => store.go('workflow') } },
+  const caps = [
+    { icon: <Microscope />, title: t('capIonT'), desc: t('capIonD') },
+    { icon: <ScanSearch />, title: t('capDeT'), desc: t('capDeD') },
+    { icon: <Boxes />, title: t('capModT'), desc: t('capModD') },
+    { icon: <Code2 />, title: t('capCodeT'), desc: t('capCodeD') },
   ];
-  const next = guide.find((g) => !g.done)?.n;
-
+  const quick = [
+    { icon: <FolderPlus />, title: t('qs1T'), desc: t('qs1D') },
+    { icon: <Upload />, title: t('qs2T'), desc: t('qs2D') },
+    { icon: <Play />, title: t('qs3T'), desc: t('qs3D') },
+  ];
   return (
-    <>
-      <PageHead eyebrow={t('ebHome')} title={t('homeH1')} sub={t('homeLead')}>
-        <button className="btn" onClick={() => store.set({ dialog: { kind: 'folder' } })}><FolderOpen />{t('openFolder')}</button>
-        <button className="btn p" onClick={() => store.set({ dialog: { kind: 'new' } })}><Plus />{t('newProject')}</button>
-      </PageHead>
-
-      <section>
-        <div className="sec"><h2>{t('homeAboutT')}</h2></div>
-        <p className="sub" style={{ marginTop: 0, maxWidth: '82ch' }}>{t('homeAboutD')}</p>
+    <div className="ov-page">
+      <section className="hero">
+        <div className="min-w-0">
+          <div className="eyebrow">{t('heroEb')}</div>
+          <h1>{APP_NAME}</h1>
+          <p className="tagline">{t('heroTag')}</p>
+          <p className="sub">{t('heroSub')}</p>
+          <div className="flex flex-wrap gap-2.5" style={{ marginTop: 26 }}>
+            <button className="btn p lg" onClick={() => store.go('workflow')}>{t('getStarted')}<ArrowRight /></button>
+            <button className="btn lg" onClick={() => store.go('tools')}>{t('tools')}</button>
+          </div>
+        </div>
+        <HeroArt />
       </section>
 
-      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
-        <button className="tcard" onClick={() => store.set({ dialog: { kind: 'new' } })}>
-          <div className="flex w-full items-center justify-between"><span className="tile-ic"><Activity /></span><span className="pill red">{t('workflow')} · 01–06</span></div>
-          <h3>{t('cardWfT')}</h3>
-          <p>{t('cardWfD')}</p>
-          <div className="cfoot"><span>{t('cardWfFoot')}</span><span className="rarrow" aria-hidden="true"><ArrowRight /></span></div>
-        </button>
-        <button className="tcard" disabled={s.demoBusy} onClick={() => void store.createDemoProject()}>
-          <div className="flex w-full items-center justify-between"><span className="tile-ic red"><Microscope /></span><span className="pill">{t('demo')}</span></div>
-          <h3>{t('cardDemoT')}</h3>
-          <p>{s.demoBusy ? t('demoBusy') : t('cardDemoD')}</p>
-          <div className="cfoot"><span>{t('cardDemoFoot')}</span><span className="rarrow" aria-hidden="true"><Play /></span></div>
-        </button>
-      </div>
-
       <section>
-        <div className="eyebrow">{t('guideEb')}</div>
-        <div className="sec"><h2>{t('guideT')}</h2></div>
-        <div className="rlist">
-          {guide.map((g) => (
-            <div key={g.n} className="ri" style={{ alignItems: 'flex-start' }}>
-              <span className={`gnum ${g.done ? 'done' : ''}`} style={g.done || g.n === next ? undefined : { background: 'var(--color-side)', color: 'var(--color-mute)', border: '1px solid var(--color-line)' }}>
-                {g.done ? <Check /> : g.n}
-              </span>
-              <span className="min-w-0" style={{ flex: '1 1 auto' }}>
-                <strong>{g.title}</strong>
-                <small style={{ lineHeight: 1.7, fontSize: 13.5 }}>{g.desc}</small>
-              </span>
-              {g.done ? (
-                <span className="st done" style={{ marginTop: 4 }}><i />{t('gDone')}</span>
-              ) : (
-                <button className={`btn sm ${g.n === next ? 'p' : ''}`} onClick={g.act.run}>{g.act.label}<ChevronRight /></button>
-              )}
+        <div className="eyebrow">{t('capEb')}</div>
+        <div className="sec"><h2>{t('capT')}</h2></div>
+        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))' }}>
+          {caps.map((c, i) => (
+            <div key={c.title} className="tcard static">
+              <span className={`tile-ic ${i % 2 ? 'red' : ''}`}>{c.icon}</span>
+              <h3>{c.title}</h3>
+              <p>{c.desc}</p>
             </div>
           ))}
         </div>
       </section>
 
       <section>
-        <div className="eyebrow">{t('pipeEb')}</div>
-        <div className="sec"><h2>{t('pipeT')}</h2><span>{t('pipeNote')}</span></div>
-        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+        <div className="eyebrow">{t('flowEb')}</div>
+        <div className="sec"><h2>{t('flowT')}</h2></div>
+        <ol className="flow">
           {STEP_IDS.map((id) => (
-            <button key={id} className="tcard" style={{ padding: 16 }} onClick={() => (cur ? store.openStep(cur.id, id) : store.go('workflow'))}>
-              <span className="pill" style={id === 's4' || id === 's5' || id === 's6' ? undefined : { color: 'var(--color-mute)' }}>{stepNo(id)}</span>
-              <h3 style={{ margin: '12px 0 6px', fontSize: 15 }}>{t(id)}</h3>
-              <p style={{ fontSize: 13, lineHeight: 1.65 }}>{t(`${id}d` as 's1d')}</p>
+            <li key={id}>
+              <span className="fn">{stepNo(id)}</span>
+              <b>{t(id)}</b>
+              <span>{t(`${id}d` as 's1d')}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section>
+        <div className="eyebrow">{t('dataEb')}</div>
+        <div className="sec"><h2>{t('dataT')}</h2></div>
+        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
+          <div className="tcard static">
+            <span className="tile-ic"><FileStack /></span>
+            <h3>{t('dataFmtT')}</h3>
+            <ul className="dlist">
+              <li><b>imzML + ibd</b><span>{t('dataImzml')}</span></li>
+              <li><b>CSV</b><span>{t('dataCsv')}</span></li>
+              <li><b>TSV</b><span>{t('dataLabels')}</span></li>
+            </ul>
+          </div>
+          <div className="tcard static">
+            <span className="tile-ic red"><Layers /></span>
+            <h3>{t('dataAcqT')}</h3>
+            <ul className="dlist">
+              <li><b>MALDI · DESI</b><span>{t('dataInstr')}</span></li>
+              <li><b>{t('negMode')}</b><span>[M−H]⁻ · [M+Cl]⁻</span></li>
+              <li><b>{t('posMode')}</b><span>[M+H]⁺ · [M+Na]⁺ · [M+K]⁺</span></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div className="eyebrow">{t('qsEb')}</div>
+        <div className="sec"><h2>{t('qsT')}</h2></div>
+        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))' }}>
+          {quick.map((q, i) => (
+            <button key={q.title} className="tcard" onClick={() => (i === 0 ? store.set({ dialog: { kind: 'new' } }) : store.go('workflow'))}>
+              <div className="flex w-full items-center justify-between"><span className="tile-ic">{q.icon}</span><span className="qn">{i + 1}</span></div>
+              <h3>{q.title}</h3>
+              <p>{q.desc}</p>
             </button>
           ))}
         </div>
       </section>
 
-      <section>
-        <div className="sec"><h2>{t('recentProjects')}</h2><button className="tbtn" onClick={() => store.go('projects')}>{t('allProjects')}<ArrowRight /></button></div>
-        {recent.length ? (
-          <div className="rlist">
-            {recent.map((p) => (
-              <button key={p.id} className="ri" onClick={() => store.openProject(p.id, 'workflow')}>
-                <FolderOpen />
-                <span className="min-w-0" style={{ flex: '1 1 auto' }}>
-                  <strong className="ell">{p.name}{p.id === s.currentId ? <span className="mut" style={{ fontWeight: 'normal', fontSize: 12.5 }}> · {t('current')}</span> : null}</strong>
-                  <small className="ell">{p.data ? `${t('nFiles', { n: p.data.files.length })} · ${fmtBytes(p.data.bytes)}` : t('noData')} · {t('stepsDone', { a: STEP_IDS.filter((id) => p.steps[id]?.status === 'done').length, b: 6 })}</small>
-                </span>
-                <Status status={projectStatus(p)} t={t} />
-                <span className="mut" style={{ fontSize: 13, minWidth: 90, textAlign: 'right' }}>{fmtDate(p.created)}</span>
-                <ChevronRight style={{ width: 16, height: 16, color: 'var(--color-mute)' }} />
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="card mut" style={{ padding: '28px 20px', textAlign: 'center', borderStyle: 'dashed', background: 'var(--color-side)' }}>{t('noRecent')}</div>
-        )}
-      </section>
-
-      <div className="divider" style={{ margin: '8px 0' }} />
-
-      <section>
-        <div className="eyebrow">{t('resEb')}</div>
-        <div className="sec"><h2>{t('resT')}</h2></div>
-        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
-          <button className="tcard" onClick={() => store.go('help')}>
-            <span className="tile-ic"><BookOpen /></span>
-            <h3>{t('gettingStarted')}</h3>
-            <p>{t('resHelpD')}</p>
-          </button>
-          <button className="tcard" onClick={() => store.go('tools')}>
-            <span className="tile-ic"><FlaskConical /></span>
-            <h3>{t('toolsH1')}</h3>
-            <p>{t('g1D')}</p>
-          </button>
-          <button className="tcard" onClick={() => store.go('about')}>
-            <span className="tile-ic red"><Users /></span>
-            <h3>{t('aboutLab')}</h3>
-            <p>{t('resLabD')}</p>
-          </button>
-        </div>
-      </section>
-    </>
+      <footer className="ov-foot">
+        <span>{APP_NAME} {s.env?.version ?? ''}</span>
+        <span>{t('footBuilt')}</span>
+        <button className="tbtn" style={{ fontSize: 13 }} onClick={() => store.go('help')}>{t('help')}</button>
+        <button className="tbtn" style={{ fontSize: 13 }} onClick={() => store.go('about')}>{t('about')}</button>
+      </footer>
+    </div>
   );
 }

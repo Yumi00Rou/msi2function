@@ -149,7 +149,7 @@ func BuildConfig(p *project.Project, stepID string, in ConfigInput) (*Config, er
 			}
 		}
 	} else if def.NeedsRef {
-		return nil, apperr.Msg("第 04–06 步需要先在工具页安装参考资源。")
+		return nil, apperr.Msg("第 04–06 步需要先在「首选项 → 组件」中安装参考资源。")
 	}
 	if pl.IonMode == "positive" && def.NeedsRef && pl.Resources == nil {
 		return nil, apperr.Msg("参考资源里没有正离子资源，第 04 步只能选负离子。")

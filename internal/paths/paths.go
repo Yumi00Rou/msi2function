@@ -150,19 +150,55 @@ func LockFileName() string {
 	return "conda-" + runtime.GOOS + "-" + runtime.GOARCH + ".lock"
 }
 
-// Layout resolves the data-root tree of CONTRACT.md §3.
-type Layout struct{ Root string }
+// Layout resolves the data-root tree of CONTRACT.md §3. Ext (optional) maps
+// projects created in another folder to their location.
+type Layout struct {
+	Root string
+	Ext  *Locations
+}
 
-func (l Layout) Tools() string                { return filepath.Join(l.Root, "tools") }
-func (l Layout) Tool(id string) string        { return filepath.Join(l.Root, "tools", id) }
-func (l Layout) Envs() string                 { return filepath.Join(l.Root, "envs") }
-func (l Layout) Env(name string) string       { return filepath.Join(l.Root, "envs", name) }
-func (l Layout) MsiEnv() string               { return l.Env("msidataset") }
-func (l Layout) Reference() string            { return filepath.Join(l.Root, "reference") }
-func (l Layout) Mamba() string                { return filepath.Join(l.Root, "mamba") }
-func (l Layout) Condarc() string              { return filepath.Join(l.Root, "mamba", "condarc") }
-func (l Layout) Projects() string             { return filepath.Join(l.Root, "projects") }
-func (l Layout) Project(id string) string     { return filepath.Join(l.Root, "projects", id) }
+func (l Layout) Tools() string          { return filepath.Join(l.Root, "tools") }
+func (l Layout) Tool(id string) string  { return filepath.Join(l.Root, "tools", id) }
+func (l Layout) Envs() string           { return filepath.Join(l.Root, "envs") }
+func (l Layout) Env(name string) string { return filepath.Join(l.Root, "envs", name) }
+func (l Layout) MsiEnv() string         { return l.Env("msidataset") }
+func (l Layout) Reference() string      { return filepath.Join(l.Root, "reference") }
+func (l Layout) Mamba() string          { return filepath.Join(l.Root, "mamba") }
+func (l Layout) Condarc() string        { return filepath.Join(l.Root, "mamba", "condarc") }
+func (l Layout) Projects() string       { return filepath.Join(l.Root, "projects") }
+func (l Layout) Project(id string) string {
+	if l.Ext != nil {
+		if d, ok := l.Ext.Get(id); ok {
+			return d
+		}
+	}
+	return filepath.Join(l.Root, "projects", id)
+}
+
+// LocationsFile is where Ext is saved.
+func (l Layout) LocationsFile() string { return filepath.Join(l.Root, "locations.json") }
+
+// ProjectIDs lists the folders under projects/ plus the projects kept elsewhere.
+func (l Layout) ProjectIDs() []string {
+	seen := map[string]bool{}
+	out := []string{}
+	if ents, err := os.ReadDir(l.Projects()); err == nil {
+		for _, e := range ents {
+			if e.IsDir() && SafeID(e.Name()) {
+				seen[e.Name()] = true
+				out = append(out, e.Name())
+			}
+		}
+	}
+	if l.Ext != nil {
+		for _, id := range l.Ext.IDs() {
+			if !seen[id] {
+				out = append(out, id)
+			}
+		}
+	}
+	return out
+}
 func (l Layout) ProjectData(id string) string { return filepath.Join(l.Project(id), "data") }
 func (l Layout) Cache(id string) string       { return filepath.Join(l.Project(id), "cache") }
 func (l Layout) Runs(id string) string        { return filepath.Join(l.Project(id), "runs") }

@@ -82,6 +82,7 @@ func (a *App) emit(name string, payload any) {
 // configure (re)builds the data-root dependent services.
 func (a *App) configure(root string) {
 	l := paths.Layout{Root: root}
+	l.Ext = paths.LoadLocations(l.LocationsFile())
 	_ = l.Ensure()
 	em := events.Func(a.emit)
 	a.layout = l
@@ -123,7 +124,12 @@ func (a *App) requirements() project.Requirements {
 }
 
 func (a *App) view(p *project.Project) *project.Project {
-	return project.View(p, a.requirements())
+	v := project.View(p, a.requirements())
+	v.Dir = a.layout.Project(p.ID)
+	if fi, err := os.Stat(filepath.Join(v.Dir, "project.json")); err == nil {
+		v.Modified = fi.ModTime().UTC().Format(time.RFC3339)
+	}
+	return v
 }
 
 // ---------------------------------------------------------------- lifecycle
@@ -188,8 +194,9 @@ func (a *App) GetProject(id string) (*project.Project, error) {
 	return a.view(p), nil
 }
 
-func (a *App) CreateProject(name, desc string) (*project.Project, error) {
-	p, err := a.store.Create(name, desc, a.currentSettings().Workers)
+// CreateProject makes a project in location ("" = the default projects folder).
+func (a *App) CreateProject(name, location string) (*project.Project, error) {
+	p, err := a.store.CreateAt(name, "", location, a.currentSettings().Workers)
 	if err != nil {
 		return nil, err
 	}
@@ -467,7 +474,7 @@ func (a *App) RunSteps(projectID string, stepIDs []string) (string, error) {
 	if !a.referenceInstalled() {
 		for _, id := range stepIDs {
 			if def, ok := project.Def(id); ok && def.NeedsRef {
-				return "", apperr.Msg("第 04–06 步需要先在工具页安装参考资源。")
+				return "", apperr.Msg("第 04–06 步需要先在「首选项 → 组件」中安装参考资源。")
 			}
 		}
 	}
@@ -628,6 +635,137 @@ func (a *App) ctxOrBackground() context.Context {
 		return a.ctx
 	}
 	return context.Background()
+}
+
+// ChooseFolder opens the native folder picker ("" = cancelled).
+func (a *App) ChooseFolder(title string) (string, error) {
+	dir, err := wruntime.OpenDirectoryDialog(a.ctx, wruntime.OpenDialogOptions{Title: title, DefaultDirectory: a.layout.Projects()})
+	if err != nil {
+		return "", apperr.New("无法打开文件对话框。", err)
+	}
+	return dir, nil
+}
+
+// StorageInfo is the sidebar storage block: App = data root (tools,
+// environments, reference, projects) + projects kept elsewhere; Disk = the
+// volume holding the data root. Projects holds the size of every project.
+type StorageInfo struct {
+	App       int64            `json:"app"`
+	DiskTotal uint64           `json:"diskTotal"`
+	DiskUsed  uint64           `json:"diskUsed"`
+	Projects  map[string]int64 `json:"projects"`
+}
+
+// StorageInfo walks the data root and every project; the UI calls it in the
+// background at start-up and after a project is created, deleted or run.
+func (a *App) StorageInfo() (StorageInfo, error) {
+	u := StorageInfo{Projects: map[string]int64{}}
+	u.App = fsutil.DirSize(a.layout.Root)
+	for _, id := range a.layout.ProjectIDs() {
+		n := fsutil.DirSize(a.layout.Project(id))
+		u.Projects[id] = n
+		if a.layout.Ext != nil {
+			if _, ext := a.layout.Ext.Get(id); ext {
+				u.App += n
+			}
+		}
+	}
+	if total, free, err := sysinfo.DiskSpace(a.layout.Root); err == nil {
+		u.DiskTotal, u.DiskUsed = total, total-free
+	}
+	return u, nil
+}
+
+// Script is the R code shown in the Workflow R Code tab.
+type Script struct {
+	Name string `json:"name"` // file name for Download
+	Code string `json:"code"`
+	// "run" = the parameters of the step's last finished run;
+	// "draft" = the current parameters (the step has not run with them yet).
+	Source string `json:"source"`
+}
+
+func (a *App) scriptConfig(p *project.Project, stepID string) (*runner.Config, string, error) {
+	if st := p.Steps[stepID]; st != nil && st.LastRun != "" && (st.Status == project.Done || st.Status == project.Insufficient) {
+		var cfg runner.Config
+		if err := fsutil.ReadJSON(filepath.Join(a.layout.Run(p.ID, st.LastRun), "config.json"), &cfg); err == nil {
+			if v, ok := cfg.Pipeline.Input.Mz.([]any); ok {
+				f := make([]float64, 0, len(v))
+				for _, x := range v {
+					if n, ok := x.(float64); ok {
+						f = append(f, n)
+					}
+				}
+				cfg.Pipeline.Input.Mz = f
+			}
+			return &cfg, "run", nil
+		}
+	}
+	env := a.envInfo()
+	ref := env.RefRoot
+	if ref == "" {
+		ref = filepath.Join(a.layout.Reference(), "<reference pack>")
+	}
+	cfg, err := runner.BuildConfig(p, stepID, runner.ConfigInput{
+		Layout: a.layout, RefRoot: ref, ToolVersion: env.ToolVersion, RefVersion: env.RefVersion, GOOS: goruntime.GOOS,
+	})
+	return cfg, "draft", err
+}
+
+// StepScript returns the R code of one step.
+func (a *App) StepScript(projectID, stepID string) (Script, error) {
+	p, err := a.store.Get(projectID)
+	if err != nil {
+		return Script{}, err
+	}
+	cfg, src, err := a.scriptConfig(p, stepID)
+	if err != nil {
+		return Script{}, err
+	}
+	note := "Parameters: current settings (not run yet)."
+	if src == "run" {
+		note = "Parameters: run " + p.Steps[stepID].LastRun + "."
+	}
+	return Script{Name: runner.StepFileName(stepID), Code: runner.StepScript(cfg, note), Source: src}, nil
+}
+
+// PipelineScript returns pipeline.R: every step in order with the current settings.
+func (a *App) PipelineScript(projectID string) (Script, error) {
+	p, err := a.store.Get(projectID)
+	if err != nil {
+		return Script{}, err
+	}
+	env := a.envInfo()
+	ref := env.RefRoot
+	if ref == "" {
+		ref = filepath.Join(a.layout.Reference(), "<reference pack>")
+	}
+	cfgs := []*runner.Config{}
+	for _, d := range project.StepDefs {
+		cfg, err := runner.BuildConfig(p, d.ID, runner.ConfigInput{
+			Layout: a.layout, RefRoot: ref, ToolVersion: env.ToolVersion, RefVersion: env.RefVersion, GOOS: goruntime.GOOS,
+		})
+		if err != nil {
+			return Script{}, err
+		}
+		cfgs = append(cfgs, cfg)
+	}
+	return Script{Name: "pipeline.R", Code: runner.PipelineScript(cfgs, "Parameters: current settings."), Source: "draft"}, nil
+}
+
+// SaveTextFile asks where to save and writes content there ("" = cancelled).
+func (a *App) SaveTextFile(name, content string) (string, error) {
+	path, err := wruntime.SaveFileDialog(a.ctx, wruntime.SaveDialogOptions{DefaultFilename: name, Title: name})
+	if err != nil {
+		return "", apperr.New("无法打开文件对话框。", err)
+	}
+	if path == "" {
+		return "", nil
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		return "", apperr.New("文件保存失败。", err)
+	}
+	return path, nil
 }
 
 // DiskUsage is shown in Preferences → Data and storage.

@@ -1,30 +1,33 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { FolderOpen, X } from 'lucide-react';
+import { Components } from './Components';
 import { api } from '../api/api';
 import type { DiskUsage } from '../api/types';
 import { store } from '../store/store';
 import { useApp } from '../store/useStore';
 import { Kv, Seg, fmtBytes } from './ui';
 
-function Shell({ title, width = 480, children }: { title: string; width?: number; children: ReactNode }) {
+function Shell({ title, width = 480, bare, children }: { title: string; width?: number; bare?: boolean; children: ReactNode }) {
   const { t } = useApp();
   return (
     <div className="ov" onKeyDown={(e) => e.key === 'Escape' && store.set({ dialog: null })}>
       <div role="dialog" aria-modal="true" aria-label={title} style={{ width, maxWidth: '100%', background: 'var(--color-bg)', borderRadius: 12, border: '1px solid var(--color-line)', boxShadow: '0 16px 48px rgba(0,0,0,.14)', overflow: 'hidden' }}>
-        <div className="flex items-center gap-2.5" style={{ padding: '14px 18px', borderBottom: '1px solid var(--color-line-2)' }}>
-          <b style={{ fontSize: 15 }}>{title}</b>
-          <span style={{ flex: '1 1 auto' }} />
-          <button className="btn q" onClick={() => store.set({ dialog: null })}>{t('close')}</button>
-        </div>
+        {!bare && (
+          <div className="flex items-center gap-2.5" style={{ padding: '12px 12px 12px 18px', borderBottom: '1px solid var(--color-line-2)' }}>
+            <b style={{ fontSize: 15 }}>{title}</b>
+            <span style={{ flex: '1 1 auto' }} />
+            <button className="ibtn" title={t('close')} aria-label={t('close')} onClick={() => store.set({ dialog: null })}><X /></button>
+          </div>
+        )}
         {children}
       </div>
     </div>
   );
 }
 
-function Foot({ children, hint }: { children: ReactNode; hint?: string }) {
+function Foot({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center gap-2" style={{ padding: '14px 18px', borderTop: '1px solid var(--color-line-2)' }}>
-      <span className="mut" style={{ fontSize: 12 }}>{hint}</span>
       <span style={{ flex: '1 1 auto' }} />
       {children}
     </div>
@@ -34,27 +37,35 @@ function Foot({ children, hint }: { children: ReactNode; hint?: string }) {
 function NameDialog({ mode, id }: { mode: 'new' | 'rename'; id?: string }) {
   const { s, t } = useApp();
   const target = s.projects.find((p) => p.id === id);
+  const root = s.settings.dataRoot || s.env?.dataRoot || '';
+  const sep = root.includes('\\') ? '\\' : '/';
   const [name, setName] = useState(target?.name ?? '');
-  const [desc, setDesc] = useState('');
-  const ok = name.trim().length > 0;
+  const [loc, setLoc] = useState(root ? `${root}${sep}projects` : '');
+  const ok = name.trim().length > 0 && (mode === 'rename' || loc.trim().length > 0);
   const submit = () => {
     if (!ok) return;
-    if (mode === 'new') void store.createProject(name.trim(), desc.trim());
+    if (mode === 'new') void store.createProject(name.trim(), loc.trim() === `${root}${sep}projects` ? '' : loc.trim());
     else if (id) void store.renameProject(id, name.trim());
   };
-  const root = s.settings.dataRoot || s.env?.dataRoot || '[data root]';
+  const browse = async () => {
+    const dir = await store.chooseFolder(t('cLocation'));
+    if (dir) setLoc(dir);
+  };
   return (
     <Shell title={mode === 'new' ? t('newProject') : t('renameProject')}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex flex-col gap-1" style={{ padding: '8px 0' }}>
-        <label className="fl"><span>{t('cName')}</span><input className="fld" autoFocus placeholder="Project_name" value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="fl"><span>{t('cName')}</span><input className="fld" autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
         {mode === 'new' && (
-          <>
-            <label className="fl"><span>{t('cDescOpt')}</span><input className="fld" value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
-            <div className="fl"><span>{t('location')}</span><span className="mut" style={{ wordBreak: 'break-all' }}>{`${root}${root.includes('\\') ? '\\' : '/'}projects${root.includes('\\') ? '\\' : '/'}${t('autoId')}`}</span><span className="mut" style={{ fontSize: 12 }}>{t('locationHint')}</span></div>
-          </>
+          <label className="fl"><span>{t('cLocation')}</span>
+            <span className="flex gap-1.5">
+              <input className="fld" value={loc} spellCheck={false} onChange={(e) => setLoc(e.target.value)} />
+              <button type="button" className="btn" style={{ width: 38, padding: 0, justifyContent: 'center' }} title={t('browse')} aria-label={t('browse')} onClick={() => void browse()}><FolderOpen /></button>
+            </span>
+          </label>
         )}
+        <button type="submit" hidden />
       </form>
-      <Foot hint={mode === 'new' ? t('createHint') : ''}>
+      <Foot>
         <button className="btn" onClick={() => store.set({ dialog: null })}>{t('cancel')}</button>
         <button className="btn p" disabled={!ok} onClick={submit}>{mode === 'new' ? t('create') : t('rename')}</button>
       </Foot>
@@ -62,60 +73,15 @@ function NameDialog({ mode, id }: { mode: 'new' | 'rename'; id?: string }) {
   );
 }
 
-function FolderDialog() {
+/** Every delete: one line, Cancel and a red Delete. */
+function Confirm({ text, action, run }: { text: string; action: string; run: () => void }) {
   const { t } = useApp();
-  const [folder, setFolder] = useState('');
   return (
-    <Shell title={t('openFolder')}>
-      <div className="flex flex-col gap-1" style={{ padding: '12px 0 8px' }}>
-        <p className="mut" style={{ margin: 0, padding: '0 18px' }}>{t('openFolderLong')}</p>
-        <div className="fl"><span>{t('folder')}</span>
-          <span className="flex gap-1.5"><input className="fld" placeholder={t('folderPh')} value={folder} onChange={(e) => setFolder(e.target.value)} /><button className="btn" onClick={() => setFolder('[folder]\\Imported_project')}>{t('browse')}</button></span>
-        </div>
-      </div>
+    <Shell title={action} width={420} bare>
+      <div style={{ padding: '22px 22px 6px', fontSize: 15 }}>{text}</div>
       <Foot>
-        <button className="btn" onClick={() => store.set({ dialog: null })}>{t('cancel')}</button>
-        <button className="btn p" disabled={!folder.trim()} onClick={() => { const parts = folder.replace(/[\\/]+$/, '').split(/[\\/]/); void store.createProject(parts[parts.length - 1] || 'Imported_project', ''); }}>{t('open')}</button>
-      </Foot>
-    </Shell>
-  );
-}
-
-function DeleteDialog({ id }: { id: string }) {
-  const { s, t } = useApp();
-  const p = s.projects.find((x) => x.id === id);
-  const [confirm, setConfirm] = useState('');
-  if (!p) return null;
-  return (
-    <Shell title={t('deleteProject')}>
-      <div className="flex flex-col gap-2.5" style={{ padding: '16px 18px' }}>
-        <b style={{ fontSize: 15 }}>{t('deleteQ', { n: p.name })}</b>
-        {[t('delA'), t('delB'), t('delC')].map((l) => <span key={l} style={{ color: 'var(--color-ink-3)' }}>· {l}</span>)}
-        <label className="flex flex-col gap-1.5" style={{ fontSize: 12.5, color: 'var(--color-ink-3)', paddingTop: 4 }}>
-          <span>{t('typeName')}</span>
-          <input className="fld" autoFocus placeholder={p.name} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-        </label>
-      </div>
-      <Foot>
-        <button className="btn" onClick={() => store.set({ dialog: null })}>{t('cancel')}</button>
-        <button className="btn w" disabled={confirm !== p.name} onClick={() => void store.deleteProject(p.id)}>{t('deleteProject')}</button>
-      </Foot>
-    </Shell>
-  );
-}
-
-function UninstallDialog({ toolId }: { toolId: Parameters<typeof store.uninstallTool>[0] }) {
-  const { t } = useApp();
-  const name = t(`tool_${toolId}` as const);
-  return (
-    <Shell title={t('uninstall')}>
-      <div className="flex flex-col gap-2.5" style={{ padding: '16px 18px' }}>
-        <b style={{ fontSize: 15 }}>{t('uninstallQ', { n: name })}</b>
-        {[t('unA'), t('unB'), t('unC')].map((l) => <span key={l} style={{ color: 'var(--color-ink-3)' }}>· {l}</span>)}
-      </div>
-      <Foot>
-        <button className="btn" onClick={() => store.set({ dialog: null })}>{t('cancel')}</button>
-        <button className="btn w" onClick={() => void store.uninstallTool(toolId)}>{t('uninstall')}</button>
+        <button className="btn" autoFocus onClick={() => store.set({ dialog: null })}>{t('cancel')}</button>
+        <button className="btn danger" onClick={run}>{action}</button>
       </Foot>
     </Shell>
   );
@@ -123,7 +89,7 @@ function UninstallDialog({ toolId }: { toolId: Parameters<typeof store.uninstall
 
 function PrefsDialog() {
   const { s, t } = useApp();
-  const [tab, setTab] = useState<'general' | 'data'>(s.dialog?.kind === 'prefs' && s.dialog.tab ? s.dialog.tab : 'general');
+  const [tab, setTab] = useState<'general' | 'components' | 'data'>(s.dialog?.kind === 'prefs' && s.dialog.tab ? s.dialog.tab : 'general');
   const [tok, setTok] = useState('');
   const [tokBusy, setTokBusy] = useState(false);
   const hf = s.hfToken;
@@ -148,7 +114,7 @@ function PrefsDialog() {
     <Shell title={t('prefs')} width={660}>
       <div className="flex flex-wrap" style={{ minHeight: 300 }}>
         <div role="tablist" aria-orientation="vertical" className="flex flex-col gap-0.5" style={{ flex: '0 0 190px', padding: '12px 10px', borderRight: '1px solid var(--color-line-2)' }}>
-          {(['general', 'data'] as const).map((k) => (
+          {(['general', 'components', 'data'] as const).map((k) => (
             <button key={k} role="tab" aria-selected={tab === k} className={`nav ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{t(k)}</button>
           ))}
         </div>
@@ -175,6 +141,7 @@ function PrefsDialog() {
               </label>
             </>
           )}
+          {tab === 'components' && <Components />}
           {tab === 'data' && (
             <>
               <div className="fl"><span>{t('root')}</span>
@@ -214,7 +181,7 @@ function PrefsDialog() {
 }
 
 export function Dialogs() {
-  const { s } = useApp();
+  const { s, t } = useApp();
   const d = s.dialog;
   if (!d) return null;
   switch (d.kind) {
@@ -222,12 +189,12 @@ export function Dialogs() {
       return <NameDialog mode="new" />;
     case 'rename':
       return <NameDialog mode="rename" id={d.id} key={d.id} />;
-    case 'folder':
-      return <FolderDialog />;
-    case 'delete':
-      return <DeleteDialog id={d.id} key={d.id} />;
+    case 'delete': {
+      const p = s.projects.find((x) => x.id === d.id);
+      return p ? <Confirm text={t('deleteQ', { n: p.name })} action={t('del')} run={() => void store.deleteProject(p.id)} /> : null;
+    }
     case 'uninstall':
-      return <UninstallDialog toolId={d.toolId} />;
+      return <Confirm text={t('uninstallQ', { n: t(`tool_${d.toolId}` as const) })} action={t('uninstall')} run={() => void store.uninstallTool(d.toolId)} />;
     case 'prefs':
       return <PrefsDialog />;
   }

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { S6_K_RANGE, type Project, type StepId } from '../../api/types';
 import { store } from '../../store/store';
 import { useApp } from '../../store/useStore';
@@ -30,24 +29,20 @@ function NumberField({ label, value, min, max, disabled, onCommit }: { label: st
   );
 }
 
-export function ParamPanel({ p, step }: { p: Project; step: StepId }) {
+/** Parameter form of one step; readOnly shows what the last run used. */
+export function ParamFields({ p, step, readOnly }: { p: Project; step: StepId; readOnly?: boolean }) {
   const { s, t } = useApp();
-  const locked = !!s.job && s.job.projectId === p.id;
+  const busy = !!s.job && s.job.projectId === p.id;
+  const locked = busy || !!readOnly;
   const ref = store.tool('ref');
   const posOk = !!ref?.installed && !!ref.resources?.positive;
   const { reference, comparison, exclude } = p.params.s2;
   const names = p.labels?.regions.map((r) => r.name) ?? [];
-  const st = store.stepStatus(p, step);
-  const isDone = ['done', 'stale', 'failed', 'insufficient', 'stopped'].includes(st);
-  const why = store.blocker(p, step);
-  const canRun = !why;
   const mut = { fontSize: 12 } as const;
 
   return (
-    <aside className="parameters" aria-label={t('analysisSettings')}>
-      <div className="parameters-heading"><SlidersHorizontal /><h3>{t('analysisSettings')}</h3><span>{`0${step.slice(1)} · ${t(step)}`}</span></div>
-      <div className="parameter-content">
-      {locked ? <div className="info-note" role="status">{t('paramsLocked')}</div> : ['s2', 's4'].includes(step) && <div className="info-note">{t('draftNote')}</div>}
+    <div className="pfields">
+      {busy && <div className="info-note" role="status">{t('paramsLocked')}</div>}
 
       {step === 's1' && (
         <>
@@ -125,14 +120,7 @@ export function ParamPanel({ p, step }: { p: Project; step: StepId }) {
         </>
       )}
 
-      {['s2', 's4'].includes(step) && <button className="tbtn" style={{ fontSize: 13 }} disabled={locked} onClick={() => void store.resetParams(step)}>{t('resetDefaults')}</button>}
-      </div>
-      <div className="parameter-footer">
-        <button className="btn p" disabled={!canRun} title={why && why !== 'busy' ? why : undefined} onClick={() => void store.runSteps([step])}>
-          {st === 'running' ? t('st_running') : isDone ? t('rerunStep') : t('runStep')}
-        </button>
-        <span><ShieldCheck />{t('autoSaved')}</span>
-      </div>
-    </aside>
+      {['s2', 's4'].includes(step) && !locked && <button className="tbtn" style={{ fontSize: 13 }} onClick={() => void store.resetParams(step)}>{t('resetDefaults')}</button>}
+    </div>
   );
 }

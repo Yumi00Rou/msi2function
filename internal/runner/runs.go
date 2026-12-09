@@ -22,19 +22,9 @@ import (
 // "All projects" view and the frontend's boot call).
 func ListRuns(l paths.Layout, projectID string) ([]RunInfo, error) {
 	if projectID == "" {
-		ents, err := os.ReadDir(l.Projects())
-		if errors.Is(err, os.ErrNotExist) {
-			return []RunInfo{}, nil
-		}
-		if err != nil {
-			return nil, apperr.New("运行记录读不出来。", err)
-		}
 		all := []RunInfo{}
-		for _, e := range ents {
-			if !e.IsDir() || !paths.SafeID(e.Name()) {
-				continue
-			}
-			rs, err := ListRuns(l, e.Name())
+		for _, id := range l.ProjectIDs() {
+			rs, err := ListRuns(l, id)
 			if err != nil {
 				return nil, err
 			}
@@ -127,10 +117,8 @@ func FindRun(l paths.Layout, runID string) (projectID string, err error) {
 	if !paths.SafeID(runID) {
 		return "", apperr.Msg("运行编号不合法。")
 	}
-	matches, _ := filepath.Glob(filepath.Join(l.Projects(), "*", "runs", runID))
-	for _, m := range matches {
-		id := filepath.Base(filepath.Dir(filepath.Dir(m)))
-		if paths.SafeID(id) {
+	for _, id := range l.ProjectIDs() {
+		if fsutil.Exists(l.Run(id, runID)) {
 			projectID = id
 		}
 	}

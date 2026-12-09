@@ -194,9 +194,9 @@ func (r *Runner) RunSteps(projectID string, stepIDs []string) (string, error) {
 func blockMessage(reason string) string {
 	switch reason {
 	case "tool:msi":
-		return "请先在工具页安装 msidataset 分析环境。"
+		return "请先在「首选项 → 组件」中安装 msidataset 分析环境。"
 	case "tool:ref":
-		return "第 04–06 步需要先在工具页安装参考资源。"
+		return "第 04–06 步需要先在「首选项 → 组件」中安装参考资源。"
 	case "data":
 		return "请先在第 01 步添加数据。"
 	case "labels":

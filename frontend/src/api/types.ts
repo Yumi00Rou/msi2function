@@ -100,6 +100,24 @@ export interface Project {
   params: ProjectParams;
   steps: Partial<Record<StepId, StepState>>;
   plan: StepId[];
+  /** Filled in by the app: project folder and when project.json last changed. */
+  dir?: string;
+  modified?: string;
+}
+
+/** Sidebar storage block: App = data root + projects kept elsewhere. */
+export interface StorageInfo {
+  app: number;
+  diskTotal: number;
+  diskUsed: number;
+  projects: Record<string, number>;
+}
+
+/** Workflow → R Code. source "run" = parameters of the last finished run; "draft" = current settings. */
+export interface Script {
+  name: string;
+  code: string;
+  source: 'run' | 'draft';
 }
 
 /** CONTRACT §7 manifest.json */
@@ -254,7 +272,15 @@ export type EventName = keyof EventMap;
 export interface Backend {
   ListProjects(): Promise<Project[]>;
   GetProject(id: string): Promise<Project>;
-  CreateProject(name: string, desc: string): Promise<Project>;
+  /** location "" = the default projects folder. */
+  CreateProject(name: string, location: string): Promise<Project>;
+  /** Native folder picker; "" = cancelled. */
+  ChooseFolder(title: string): Promise<string>;
+  StorageInfo(): Promise<StorageInfo>;
+  StepScript(projectId: string, stepId: StepId): Promise<Script>;
+  PipelineScript(projectId: string): Promise<Script>;
+  /** Save dialog, then writes content; resolves to the path ("" = cancelled). */
+  SaveTextFile(name: string, content: string): Promise<string>;
   /** Creates a project from the bundled negative-ion demo (data, labels, params filled). */
   CreateDemoProject(): Promise<Project>;
   RenameProject(id: string, name: string): Promise<Project>;

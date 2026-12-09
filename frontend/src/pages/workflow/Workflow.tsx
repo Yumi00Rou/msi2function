@@ -1,11 +1,13 @@
-import { useEffect, useState, type CSSProperties } from 'react';
-import { ArrowRight, Check, Database, FolderOpen, FolderPlus, Play, Square, SlidersHorizontal, Terminal } from 'lucide-react';
-import { STEP_IDS, STEP_STAGES, type Project, type StepId } from '../../api/types';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Check, ChevronDown, ChevronRight, FileDown, FolderOpen, LayoutGrid, Loader2, Lock, Pencil, Play, Plus, RotateCcw, Square, X } from 'lucide-react';
+import { STEP_IDS, STEP_STAGES, type Project, type Script, type StepId } from '../../api/types';
+import { api, toApiError } from '../../api/api';
 import { store } from '../../store/store';
 import { useApp } from '../../store/useStore';
-import { Bar, PageHead, Status, fmtBytes, pctText, stepNo } from '../../components/ui';
+import { Bar, PageHead, Status, fmtDate, pctText, stepNo } from '../../components/ui';
 import { LogPanel } from '../../components/LogPanel';
-import { ParamPanel } from './ParamPanel';
+import { RCode } from '../../components/RCode';
+import { ParamFields } from './ParamPanel';
 import { StepResult, useResult } from './StepResult';
 import type { Manifest } from '../../api/types';
 
@@ -92,7 +94,7 @@ function NeedRef() {
         ) : (
           <>
             <button className="btn p" onClick={() => void store.installTool('ref')}>{t('installRef')}</button>
-            <button className="btn q" onClick={() => { store.set({ toolPick: 'ref' }); store.go('tools'); }}>{t('openTools')}</button>
+            <button className="btn q" onClick={() => store.set({ dialog: { kind: 'prefs', tab: 'components' } })}>{t('openComponents')}</button>
           </>
         )}
       </div>
@@ -116,7 +118,7 @@ function StepInputs({ p, step, onLog }: { p: Project; step: StepId; onLog: () =>
   let note: string | null = null;
   let fix: { label: string; run: () => void } | null = null;
   if (st === 'running' || st === 'failed' || st === 'insufficient') note = null;
-  else if (noMsi) { note = t('ntTool'); fix = { label: t('openTools'), run: () => { store.set({ toolPick: 'msi' }); store.go('tools'); } }; }
+  else if (noMsi) { note = t('ntTool'); fix = { label: t('openComponents'), run: () => store.set({ dialog: { kind: 'prefs', tab: 'components' } }) }; }
   else if (needRef) note = null;
   else if (st === 'off') note = t('ntOff');
   else if (st === 'stopped') note = t('ntStopped');
@@ -208,7 +210,6 @@ ERROR: ${errMsg ?? ''}`)}>{t('copyError')}</button>
                   </div>
                 );
               })}
-              <div className="mut" style={{ padding: '12px 18px 8px', fontSize: 12.5 }}>{t('regionsHint')}</div>
             </>
           ) : (
             <div className="mut" style={{ padding: '8px 18px 22px' }}>{t('noLabels')}</div>
@@ -219,200 +220,240 @@ ERROR: ${errMsg ?? ''}`)}>{t('copyError')}</button>
   );
 }
 
-const PANEL_MIN = 280;
-const PANEL_MAX = 520;
-const readPref = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
-const writePref = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
-
-/** Drag handle between the results and the settings panel (TidyMass PanelResize). */
-function PanelResize({ width, onChange }: { width: number; onChange: (n: number) => void }) {
-  const { t } = useApp();
-  const clamp = (n: number) => Math.min(PANEL_MAX, Math.max(PANEL_MIN, Math.round(n)));
-  return (
-    <div
-      className="panel-resize"
-      role="separator"
-      aria-label={t('resizeSettings')}
-      aria-orientation="vertical"
-      aria-valuemin={PANEL_MIN}
-      aria-valuemax={PANEL_MAX}
-      aria-valuenow={width}
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
-        e.preventDefault();
-        onChange(e.key === 'Home' ? PANEL_MIN : e.key === 'End' ? PANEL_MAX : clamp(width + (e.key === 'ArrowLeft' ? 20 : -20)));
-      }}
-      onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
-      onPointerMove={(e) => {
-        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-        onChange(clamp(e.currentTarget.parentElement!.getBoundingClientRect().right - e.clientX));
-      }}
-      onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); }}
-    >
-      <span />
-    </div>
-  );
-}
-
-const LEGEND = ['ready', 'running', 'done', 'insufficient', 'stale', 'blocked', 'failed', 'stopped', 'off'] as const;
-
-/** Guide strip: the six steps as pills (with their Run-all tick boxes) and "Continue to". */
-function WorkflowGuide({ p, step }: { p: Project; step: StepId }) {
+/** Project picker shown when no project is open: "+ New project" then one card per project. */
+function ProjectPicker() {
   const { s, t } = useApp();
-  const locked = !!s.job && s.job.projectId === p.id;
-  const idx = STEP_IDS.indexOf(step);
-  const next = idx < STEP_IDS.length - 1 && ['done', 'insufficient'].includes(store.stepStatus(p, step)) ? STEP_IDS[idx + 1] : null;
+  const rows = [...s.projects].sort((a, b) => (b.modified ?? b.created ?? '').localeCompare(a.modified ?? a.created ?? ''));
   return (
     <>
-      <section className="wf-guide" aria-label={t('runPlan')}>
-        <div>
-          <strong>{t('wfName')}</strong>
-          <p>{t('runPlanHint')}</p>
-        </div>
-        <div className="analysis-actions">
-          {next && <button className="btn sm" onClick={() => store.selectStep(next)}>{t('continueTo', { s: t(next) })}<ArrowRight /></button>}
-          <button className="tbtn" style={{ fontSize: 13 }} aria-expanded={s.legend} onClick={() => store.set({ legend: !s.legend })}>{t('statusKey')}</button>
-        </div>
-        <div className="wf-progress">
-          {STEP_IDS.map((id, i) => {
-            const st = store.stepStatus(p, id);
-            const cls = st === 'done' ? 'done' : st === 'running' ? 'running' : st === 'failed' ? 'failed' : '';
-            return (
-              <span key={id} className={`wf-pill ${cls} ${id === step ? 'chosen' : ''} ${st === 'off' ? 'off' : ''}`}>
-                <button aria-current={id === step ? 'step' : undefined} title={t(`st_${st}` as 'st_done')} onClick={() => store.selectStep(id)}>
-                  <span className="n">{st === 'done' ? <Check /> : i + 1}</span>
-                  {t(id)}
-                </button>
-                <label title={t('inPlan')}>
-                  <input type="checkbox" aria-label={`${t('inPlan')} · ${t(id)}`} checked={p.plan.includes(id)} disabled={locked} onChange={() => void store.togglePlan(id)} />
-                </label>
-              </span>
-            );
-          })}
-        </div>
-      </section>
-      {s.legend && (
-        <div className="card grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px 24px', padding: '16px 18px' }}>
-          {LEGEND.map((k) => (
-            <span key={k} className="flex gap-2.5">
-              <Status status={k} t={t} style={{ width: 120 }} />
-              <span className="mut">{t(`lg_${k}`)}</span>
-            </span>
-          ))}
-        </div>
-      )}
+      <PageHead eyebrow={t('ebWorkflow')} title={t('workflow')} />
+      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))' }}>
+        <button className="tcard newcard" onClick={() => store.set({ dialog: { kind: 'new' } })}>
+          <span className="tile-ic"><Plus /></span>
+          <h3>{t('newProject')}</h3>
+        </button>
+        {rows.map((p) => {
+          const done = STEP_IDS.filter((id) => p.steps[id]?.status === 'done').length;
+          return (
+            <button key={p.id} className="tcard" onClick={() => store.openProject(p.id, 'workflow')}>
+              <div className="pthumb" aria-hidden="true">
+                {STEP_IDS.map((id) => {
+                  const st = store.stepStatus(p, id);
+                  return <i key={id} className={st === 'done' ? 'done' : st === 'failed' ? 'bad' : st === 'running' ? 'run' : ''} />;
+                })}
+              </div>
+              <h3 className="ell" style={{ maxWidth: '100%' }}>{p.name}</h3>
+              <p>{t('modifiedAt', { d: fmtDate(p.modified ?? p.created) })} · {t('stepsDone', { a: done, b: 6 })}</p>
+            </button>
+          );
+        })}
+      </div>
     </>
   );
 }
 
-/** Workflow page in the TidyMass analysis layout: guide strip, step heading,
- *  results panel (dataset bar, metrics, tabs) beside a resizable settings panel, task bar. */
+/** Project title with a switch menu. */
+function ProjectSwitch({ p }: { p: Project }) {
+  const { s, t } = useApp();
+  return (
+    <div style={{ position: 'relative' }}>
+      <button className="pswitch" aria-haspopup="menu" aria-expanded={s.projMenu} title={t('switchProject')} onClick={() => store.set({ projMenu: !s.projMenu })}>
+        <span className="ell">{p.name}</span>
+        <ChevronDown />
+      </button>
+      {s.projMenu && (
+        <>
+          <button aria-label={t('close')} onClick={() => store.set({ projMenu: false })} style={{ position: 'fixed', inset: 0, border: 0, background: 'transparent', cursor: 'default', zIndex: 29 }} />
+          <div role="menu" className="menu" style={{ top: 44, left: 0 }}>
+            {s.projects.map((x) => (
+              <button key={x.id} className="mi" role="menuitem" onClick={() => { store.set({ projMenu: false }); store.openProject(x.id); }}>
+                <span className="ell" style={{ flex: '1 1 auto' }}>{x.name}</span>
+                {x.id === p.id && <Check style={{ width: 14, height: 14 }} />}
+              </button>
+            ))}
+            <div style={{ height: 1, background: 'var(--color-line-2)', margin: '6px 0' }} />
+            <button className="mi" role="menuitem" onClick={() => store.set({ dialog: { kind: 'new' }, projMenu: false })}><Plus style={{ width: 14, height: 14 }} />{t('newProject')}</button>
+            <button className="mi" role="menuitem" onClick={() => store.closeProject()}><LayoutGrid style={{ width: 14, height: 14 }} />{t('allProjects')}</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+const STEP_ICON: Record<string, ReactNode> = {
+  done: <Check />, failed: <X />, running: <Loader2 className="spin" />, insufficient: <Check />, stale: <RotateCcw />,
+};
+
+/** Vertical stepper 1 → 6 with Run all and the full script at the bottom. */
+function Stepper({ p, step }: { p: Project; step: StepId }) {
+  const { s, t } = useApp();
+  const locked = !!s.job && s.job.projectId === p.id;
+  const runAllList = store.runAllList(p);
+  const allBlocker = runAllList.length ? store.blocker(p, runAllList[0], { allowBlocked: true }) : 'nothing';
+  const mac = s.env?.platform === 'darwin';
+  const [busy, setBusy] = useState(false);
+  const fullScript = async () => {
+    setBusy(true);
+    try {
+      const sc = await api.PipelineScript(p.id);
+      await store.saveText(sc.name, sc.code);
+    } catch (e) {
+      store.fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <nav className="stepper" aria-label={t('runPlan')}>
+      <ol>
+        {STEP_IDS.map((id, i) => {
+          const st = store.stepStatus(p, id);
+          const cls = st === 'done' || st === 'insufficient' ? 'done' : st === 'running' ? 'run' : st === 'failed' ? 'bad' : st === 'stale' ? 'stale' : st === 'off' ? 'off' : '';
+          return (
+            <li key={id} className={`${cls} ${id === step ? 'on' : ''}`}>
+              <button className="sbtn" aria-current={id === step ? 'step' : undefined} onClick={() => store.selectStep(id)}>
+                <span className="node">{STEP_ICON[st] ?? i + 1}</span>
+                <span className="min-w-0">
+                  <b className="ell">{t(id)}</b>
+                  <small>{st === 'running' && s.job ? `${t('st_running')} · ${Math.round(s.job.fraction * 100)}%` : t(`st_${st}` as 'st_done')}</small>
+                </span>
+              </button>
+              <label className="inplan" title={t('inPlan')}>
+                <input type="checkbox" aria-label={`${t('inPlan')} · ${t(id)}`} checked={p.plan.includes(id)} disabled={locked} onChange={() => void store.togglePlan(id)} />
+              </label>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="stepper-foot">
+        {s.job && s.job.projectId === p.id ? (
+          <button className="btn" onClick={() => void store.stopRun()}><Square />{t('stop')}</button>
+        ) : (
+          <button className="btn" disabled={!!allBlocker} title={allBlocker && allBlocker !== 'busy' && allBlocker !== 'nothing' ? allBlocker : `${t('runAll')} (${mac ? '⇧⌘R' : 'Ctrl F5'})`} onClick={() => void store.runAll()}><Play />{t('runAll')}</button>
+        )}
+        <button className="btn" disabled={busy || !p.data} title={p.data ? t('dlPipelineT') : t('ntNeedData')} onClick={() => void fullScript()}><FileDown />pipeline.R</button>
+      </div>
+    </nav>
+  );
+}
+
+/** R Code tab: the script for the step, regenerated whenever the parameters or the last run change. */
+function StepCode({ p, step }: { p: Project; step: StepId }) {
+  const { t } = useApp();
+  const [sc, setSc] = useState<{ key: string; script?: Script; error?: string } | null>(null);
+  const rec = p.steps[step];
+  const key = `${p.id}|${step}|${rec?.status ?? ''}|${rec?.lastRun ?? ''}|${JSON.stringify(p.params)}|${p.data?.files.join(',') ?? ''}|${p.labels?.file ?? ''}`;
+  useEffect(() => {
+    let live = true;
+    api.StepScript(p.id, step)
+      .then((script) => live && setSc({ key, script }))
+      .catch((e) => live && setSc({ key, error: toApiError(e).message }));
+    return () => { live = false; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!sc || sc.key !== key) return <div className="mut" style={{ padding: 20 }}>{t('loading')}</div>;
+  if (sc.error) return <div className="mut" style={{ padding: 20 }}>{sc.error}</div>;
+  const s = sc.script!;
+  return <RCode code={s.code} name={s.name} note={s.source === 'run' ? t('codeFromRun', { r: rec?.lastRun ?? '' }) : t('codeDraft')} />;
+}
+
+/** Collapsible block under the tabs (results, log). */
+function Fold({ title, open, onToggle, extra, children }: { title: string; open: boolean; onToggle: () => void; extra?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="fold">
+      <button className="fold-h" aria-expanded={open} onClick={onToggle}>
+        <ChevronRight className={open ? 'rot' : ''} />
+        <b>{title}</b>
+        <span style={{ flex: '1 1 auto' }} />
+        {extra}
+      </button>
+      {open && <div className="fold-b">{children}</div>}
+    </section>
+  );
+}
+
+/** Workflow: picker when no project is open, otherwise stepper + step detail. */
 export function Workflow() {
   const { s, t } = useApp();
   const p = store.current;
-  const mac = s.env?.platform === 'darwin';
   const step = store.selectedStep();
   const lastRun = p?.steps[step]?.lastRun;
-  const [showLog, setShowLog] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => readPref('m2f.wf.collapsed', '0') === '1');
-  const [width, setWidth] = useState(() => Math.min(PANEL_MAX, Math.max(PANEL_MIN, Number(readPref('m2f.wf.width', '320')) || 320)));
+  const [tab, setTab] = useState<'params' | 'code'>('params');
+  const [editing, setEditing] = useState<Record<string, boolean>>({});
+  const [openRes, setOpenRes] = useState(true);
+  const [openLog, setOpenLog] = useState(false);
   useEffect(() => {
     if (lastRun) void store.loadRunLog(lastRun);
   }, [lastRun]);
-  const toggle = () => { writePref('m2f.wf.collapsed', collapsed ? '0' : '1'); setCollapsed(!collapsed); };
-  const resize = (n: number) => { setWidth(n); writePref('m2f.wf.width', String(n)); };
 
-  if (!p) {
-    return (
-      <>
-        <PageHead eyebrow={t('ebWorkflow')} title={t('workflow')} sub={t('noProjectD')} />
-        <section className="card flex flex-col items-start gap-2.5" style={{ padding: '40px 32px' }}>
-          <span style={{ fontSize: 18, fontWeight: 'bold' }}>{t('noProjectT')}</span>
-          <p className="sub" style={{ margin: 0 }}>{t('noProjectD')}</p>
-          <div className="flex gap-2" style={{ paddingTop: 6 }}>
-            <button className="btn p" onClick={() => store.set({ dialog: { kind: 'new' } })}>{t('newProject')}</button>
-            <button className="btn" onClick={() => store.set({ dialog: { kind: 'folder' } })}>{t('openFolder')}</button>
-          </div>
-        </section>
-      </>
-    );
-  }
+  if (!p) return <ProjectPicker />;
 
   const job = s.job && s.job.projectId === p.id ? s.job : null;
-  const doneN = STEP_IDS.filter((id) => p.steps[id]?.status === 'done').length;
-  const runAllList = store.runAllList(p);
   const st = store.stepStatus(p, step);
-  const allBlocker = runAllList.length ? store.blocker(p, runAllList[0], { allowBlocked: true }) : 'nothing';
+  const ran = ['done', 'insufficient'].includes(st);
+  const ekey = `${p.id}:${step}`;
+  const readOnly = ran && !editing[ekey];
+  const runBlocker = store.blocker(p, step);
+  const isDone = ['done', 'stale', 'failed', 'insufficient', 'stopped'].includes(st);
   const stale = s.staleWarn[p.id] && STEP_IDS.some((id) => p.steps[id]?.status === 'stale');
   const logLines = job ? s.jobLog : lastRun ? (s.runLogs[lastRun] ?? []) : [];
-  const msiOk = !!store.tool('msi')?.installed;
-  const regions = p.labels?.regions ?? [];
-  const pixels = regions.reduce((a, r) => a + r.pixels, 0);
-  const { reference, comparison } = p.params.s2;
-  const dataLine = p.data
-    ? [p.data.files.map((f) => f.replace(/^data\//, '')).join(', '), p.data.format === 'imzml' ? 'imzML' : 'CSV', reference && comparison ? `${comparison} / ${reference}` : ''].filter(Boolean).join(' · ')
-    : t('dsNone');
+  const mac = s.env?.platform === 'darwin';
 
   return (
     <>
-      <WorkflowGuide p={p} step={step} />
+      <div className="wf-head">
+        <ProjectSwitch p={p} />
+        <span style={{ flex: '1 1 auto' }} />
+        <button className="ibtn" title={t('projectFolderT')} aria-label={t('projectFolderT')} onClick={() => void store.openProjectFolder(p.id)}><FolderOpen /></button>
+      </div>
 
       {stale && (
-        <div className="note" style={{ margin: 0, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, borderColor: 'var(--color-bd2)' }} role="status">
-          <span className="st stale"><i /></span>
+        <div className="note" style={{ margin: 0, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 }} role="status">
           <span style={{ flex: '1 1 300px' }}>{t('staleWarn')}</span>
           <button className="btn" disabled={!!s.job || !!store.blocker(p, 's1')} onClick={() => void store.runAll(true)}>{t('rerunFrom01')}</button>
         </div>
       )}
 
-      <div className="analysis-heading">
-        <div className="min-w-0">
-          <div className="eyebrow">{t('wfName')} <span className="slash">/</span> {stepNo(step)}</div>
-          <h1>{t(step)}<Status status={st} t={t} /></h1>
-          <p>{t(`${step}d` as 's1d')} {t('everyRunSaved')}</p>
-        </div>
-        <div className="analysis-actions">
-          <button className="btn sm" aria-expanded={!collapsed} onClick={toggle}><SlidersHorizontal />{collapsed ? t('showSettings') : t('hideSettings')}</button>
-          <button className="btn sm" title={t('projectFolderT')} onClick={() => void store.openProjectFolder(p.id)}><FolderOpen />{t('projectFolder')}</button>
-          <button className="btn sm" disabled={!!job} onClick={() => { store.selectStep('s1'); void store.addData(); }}><FolderPlus />{t('addData')}</button>
-          <button className="btn sm" disabled={!!allBlocker} title={allBlocker && allBlocker !== 'busy' && allBlocker !== 'nothing' ? allBlocker : undefined} onClick={() => void store.runAll()}>
-            <Play />{t('runAll')}<span style={{ opacity: 0.55, fontSize: 11 }}>{mac ? '⇧⌘R' : 'Ctrl F5'}</span>
-          </button>
-        </div>
-      </div>
-
-      <div className={`analysis-layout ${collapsed ? 'collapsed' : ''}`} style={{ '--panel-width': `${width}px` } as CSSProperties}>
-        <section className="results-panel">
-          <div className="dataset-bar">
-            <Database />
+      <div className="wf-layout">
+        <Stepper p={p} step={step} />
+        <section className="wf-detail" aria-label={t(step)}>
+          <div className="wf-detail-h">
             <div className="min-w-0">
-              <strong className="ell">{t('dsTitle')}</strong>
-              <span className="ell">{dataLine}</span>
+              <div className="eyebrow">{t('step')} {stepNo(step)}</div>
+              <h1>{t(step)}<Status status={st} t={t} /></h1>
             </div>
-            {p.data && <span className="pill">{t('savedLocally')}</span>}
+            <button className="btn p" disabled={!!runBlocker} title={runBlocker && runBlocker !== 'busy' ? runBlocker : mac ? '⌘R' : 'F5'} onClick={() => void store.runSteps([step])}>
+              <Play />{st === 'running' ? t('st_running') : isDone ? t('rerunStep') : t('runStep')}
+            </button>
           </div>
-          <div className="metrics">
-            <div><span>{t('mPixels')}</span><strong>{pixels ? pixels.toLocaleString() : '—'}</strong></div>
-            <div><span>{t('mRegions')}</span><strong>{regions.length || '—'}</strong></div>
-            <div><span>{t('mSize')}</span><strong>{p.data ? fmtBytes(p.data.bytes) : '—'}</strong></div>
-            <div><span>{t('mSteps')}</span><strong>{doneN}<em>/ 6</em></strong></div>
+          <div className="tabs" role="tablist">
+            <button role="tab" aria-selected={tab === 'params'} className={tab === 'params' ? 'chosen' : ''} onClick={() => setTab('params')}>{t('parameters')}</button>
+            <button role="tab" aria-selected={tab === 'code'} className={tab === 'code' ? 'chosen' : ''} onClick={() => setTab('code')}>{t('rCode')}</button>
+            <span className="tabs-spacer" />
+            {tab === 'params' && ran && (
+              readOnly ? (
+                <button className="ibtn" title={t('editParams')} aria-label={t('editParams')} disabled={!!job} onClick={() => setEditing((e) => ({ ...e, [ekey]: true }))}><Pencil /></button>
+              ) : (
+                <button className="ibtn" title={t('lockParams')} aria-label={t('lockParams')} onClick={() => setEditing((e) => ({ ...e, [ekey]: false }))}><Lock /></button>
+              )
+            )}
           </div>
-          <StepInputs p={p} step={step} onLog={() => setShowLog(true)} />
-          <StepResult p={p} step={step} />
+          {tab === 'params' ? (
+            <div className="wf-tab">
+              <StepInputs p={p} step={step} onLog={() => setOpenLog(true)} />
+              <ParamFields p={p} step={step} readOnly={readOnly} />
+            </div>
+          ) : (
+            <div className="wf-tab code"><StepCode p={p} step={step} /></div>
+          )}
+          <Fold title={t('results')} open={openRes} onToggle={() => setOpenRes(!openRes)}>
+            <StepResult p={p} step={step} />
+          </Fold>
+          <Fold title={t('log')} open={openLog} onToggle={() => setOpenLog(!openLog)} extra={<span className="mut" style={{ fontSize: 12 }}>{t('logLines', { n: logLines.length })}</span>}>
+            <LogPanel lines={logLines} t={t} bare path={s.settings.advanced && (job || lastRun) ? `runs/${lastRun ?? '[run-id]'}/run.log` : undefined} />
+          </Fold>
         </section>
-        {!collapsed && <PanelResize width={width} onChange={resize} />}
-        {!collapsed && <ParamPanel p={p} step={step} />}
       </div>
-
-      <div className="taskbar">
-        <span><span className={`sdot ${job ? 'pulsing' : msiOk ? '' : 'off'}`} />{job ? t('engineBusy') : msiOk ? t('engineReady') : t('engineMissing')}</span>
-        <button aria-expanded={showLog} onClick={() => setShowLog(!showLog)}><Terminal />{showLog ? t('hideLog') : t('showLog')}</button>
-        {s.job && <button className="cancel" onClick={() => void store.stopRun()}><Square />{t('cancelTask')}</button>}
-        <span style={{ flex: '1 1 auto' }} />
-        <span>{t('localExec')}</span>
-      </div>
-      {showLog && <LogPanel lines={logLines} t={t} path={s.settings.advanced && (job || lastRun) ? `runs/${lastRun ?? '[run-id]'}/run.log` : undefined} />}
     </>
   );
 }

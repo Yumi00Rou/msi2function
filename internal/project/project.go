@@ -133,6 +133,10 @@ type Project struct {
 	Params  Params                `json:"params"`
 	Steps   map[string]*StepState `json:"steps"`
 	Plan    []string              `json:"plan"`
+	// Filled in by the app for the UI only (never saved): project folder and
+	// the time project.json last changed.
+	Dir      string `json:"dir,omitempty"`
+	Modified string `json:"modified,omitempty"`
 }
 
 // DefaultPlan is all six steps.
@@ -505,19 +509,9 @@ func (s *Store) Update(id string, fn func(*Project) error) (*Project, error) {
 func (s *Store) List() ([]*Project, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ents, err := os.ReadDir(s.Layout.Projects())
-	if errors.Is(err, os.ErrNotExist) {
-		return []*Project{}, nil
-	}
-	if err != nil {
-		return nil, apperr.New("项目文件夹读不出来。", err)
-	}
 	out := []*Project{}
-	for _, e := range ents {
-		if !e.IsDir() || !paths.SafeID(e.Name()) {
-			continue
-		}
-		if p, err := s.read(e.Name()); err == nil {
+	for _, id := range s.Layout.ProjectIDs() {
+		if p, err := s.read(id); err == nil {
 			out = append(out, p)
 		}
 	}
@@ -527,6 +521,13 @@ func (s *Store) List() ([]*Project, error) {
 
 // Create makes projects/<id>/ with data/, cache/, runs/ and project.json.
 func (s *Store) Create(name, desc string, workers int) (*Project, error) {
+	return s.CreateAt(name, desc, "", workers)
+}
+
+// CreateAt is Create with a parent folder: "" (or the default projects folder)
+// keeps the project under <root>/projects; otherwise it goes to
+// <location>/<id> and is recorded in Layout.Ext.
+func (s *Store) CreateAt(name, desc, location string, workers int) (*Project, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, apperr.Msg("项目名称不能为空。")
@@ -538,12 +539,44 @@ func (s *Store) Create(name, desc string, workers int) (*Project, error) {
 	if base == "" {
 		base = "p-" + now.Format("20060102-150405")
 	}
+	location = strings.TrimSpace(location)
+	if location != "" {
+		location = filepath.Clean(location)
+		if !filepath.IsAbs(location) {
+			return nil, apperr.Msg("保存位置必须是完整路径。")
+		}
+		if rel, err := filepath.Rel(s.Layout.Projects(), location); err == nil && rel == "." {
+			location = ""
+		}
+	}
+	if location != "" {
+		if fi, err := os.Stat(location); err != nil || !fi.IsDir() {
+			return nil, apperr.New("保存位置不存在。", err)
+		}
+		if s.Layout.Ext == nil {
+			return nil, apperr.Msg("无法在其他位置创建项目。")
+		}
+	}
+	taken := func(id string) bool {
+		if fsutil.Exists(s.Layout.Project(id)) || fsutil.Exists(filepath.Join(s.Layout.Projects(), id)) {
+			return true
+		}
+		return location != "" && fsutil.Exists(filepath.Join(location, id))
+	}
 	id := base
-	for i := 2; fsutil.Exists(s.Layout.Project(id)); i++ {
+	for i := 2; taken(id); i++ {
 		id = fmt.Sprintf("%s-%d", base, i)
+	}
+	if location != "" {
+		if err := s.Layout.Ext.Set(id, filepath.Join(location, id)); err != nil {
+			return nil, apperr.New("无法记录项目位置。", err)
+		}
 	}
 	for _, d := range []string{s.Layout.ProjectData(id), s.Layout.Cache(id), s.Layout.Runs(id)} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
+			if location != "" {
+				_ = s.Layout.Ext.Remove(id)
+			}
 			return nil, apperr.New("无法创建项目文件夹，请检查数据目录是否可写。", err)
 		}
 	}
@@ -577,6 +610,9 @@ func (s *Store) Delete(id string) error {
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		return apperr.New("删除项目失败，可能有文件正被其他程序占用。", err)
+	}
+	if s.Layout.Ext != nil {
+		_ = s.Layout.Ext.Remove(id)
 	}
 	return nil
 }

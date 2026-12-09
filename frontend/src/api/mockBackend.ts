@@ -13,6 +13,7 @@ import {
   type ParamStep,
   type Project,
   type RunRecord,
+  type Script,
   type StepId,
   type StepStatus,
   type ToolId,
@@ -76,6 +77,7 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
 
   let projects = mockProjects();
   projects.forEach(settle);
+  projects.forEach((p, i) => { p.dir ??= `C:\\MSI2Function\\projects\\${p.id}`; p.modified ??= ['2026-12-08T16:20:00Z', '2026-12-05T11:02:00Z', '2026-12-02T23:40:00Z'][i] ?? p.created; });
   let tools = mockTools();
   let runs = mockRuns();
   let settings = mockSettings();
@@ -250,15 +252,36 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
       return p ? later(p) : fail(err('This project no longer exists.', `mock: project ${id} not found`));
     },
     CreateDemoProject: () => fail(err('The demo needs the desktop app.', 'mock: CreateDemoProject runs in Go')),
-    CreateProject: (name, desc) => {
+    ChooseFolder: async () => 'D:\\Research\\MSI projects',
+    StorageInfo: () =>
+      later({
+        app: tools.reduce((a, t) => a + (t.bytes ?? 0), 0) + projects.reduce((a, p) => a + (p.data?.bytes ?? 0) * 1.4, 0),
+        diskTotal: 512e9,
+        diskUsed: 301e9,
+        projects: Object.fromEntries(projects.map((p) => [p.id, Math.round((p.data?.bytes ?? 2e5) * 1.4)])),
+      }, 300),
+    StepScript: (id, step) => {
+      const p = findP(id);
+      if (!p) return fail(err('This project no longer exists.', `mock: ${id}`));
+      return later(mockScript(p, [step]), 80);
+    },
+    PipelineScript: (id) => {
+      const p = findP(id);
+      if (!p) return fail(err('This project no longer exists.', `mock: ${id}`));
+      return later(mockScript(p, [...STEP_IDS]), 80);
+    },
+    SaveTextFile: async (name) => `C:\\Users\\you\\Downloads\\${name}`,
+    CreateProject: (name, location) => {
       const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
       let id = base;
       for (let i = 2; findP(id); i++) id = `${base}-${i}`;
       const p: Project = {
         id,
         name: name.trim(),
-        desc,
+        desc: '',
         created: new Date().toISOString(),
+        dir: `${location || 'C:\\MSI2Function\\projects'}\\${id}`,
+        modified: new Date().toISOString(),
         data: null,
         labels: null,
         // Like Go's project.json: a new project has no s2 yet (api.ts normalises it; Mac test 2026-12-08).
@@ -443,3 +466,45 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
 }
 
 export type MockBackend = ReturnType<typeof createMockBackend>;
+
+const STEP_TO_MOCK: Record<StepId, string> = {
+  s1: 'read_msi_data', s2: 'define_roi', s3: 'detect_de_features', s4: 'match_spectral_library', s5: 'calculate_mfc', s6: 'build_llm_evidence',
+};
+const STEP_FILE: Record<StepId, string> = {
+  s1: 'step1_import_data.R', s2: 'step2_regions.R', s3: 'step3_region_differences.R',
+  s4: 'step4_pseudoms2_library_matching.R', s5: 'step5_candidate_metabolites.R', s6: 'step6_modules_evidence.R',
+};
+/** Same shape as Go's runner.StepScript (mock only: paths are illustrative). */
+function mockScript(p: Project, steps: StepId[]): Script {
+  const dir = p.dir ?? `C:/MSI2Function/projects/${p.id}`;
+  const s2 = p.params.s2 ?? { reference: '', comparison: '', exclude: [] };
+  const q = (v: string) => JSON.stringify(v.replace(/\\/g, '/'));
+  const vec = (v: string[]) => (v.length ? `c(${v.map((x) => JSON.stringify(x)).join(', ')})` : 'character(0)');
+  const ran = steps.length === 1 && p.steps[steps[0]]?.status === 'done';
+  const head = `# MSI2Function · ${steps.length === 1 ? `Step ${steps[0].slice(1)}` : 'Full pipeline'}
+# Parameters: ${ran ? `run ${p.steps[steps[0]]?.lastRun}.` : 'current settings (not run yet).'}
+# Tool: msidataset 0.2.1.9000 · Reference: 2026.12.1
+# Same pipeline list and run_pipeline() call as the app (tools/msidataset/run_stage.R),
+# without the app's progress reporting and result export.
+
+library(msidataset)
+
+cache_dir <- ${q(dir + '/cache')}
+work <- file.path(cache_dir, "work")
+for (d in file.path(work, c("spectral", "mfc", "evidence"))) dir.create(d, recursive = TRUE, showWarnings = FALSE)
+
+pipeline <- list(
+  input = list(path = ${q(`${dir}/${p.data?.files[0] ?? 'data/[file]'}`)}, format = ${JSON.stringify(p.data?.format ?? 'imzml')}, mz = NULL),
+  labels = ${p.labels ? q(`${dir}/${p.labels.file}`) : 'NULL'},
+  de = list(regions = ${vec([s2.reference, s2.comparison].filter(Boolean))}, exclude = ${vec(s2.exclude)}),
+  ion_mode = ${JSON.stringify(p.params.s4.ionMode)},
+  spectral = list(workers = ${p.params.s4.workers}L, output_dir = file.path(work, "spectral")),
+  vector_library = "C:/MSI2Function/reference/2026.12.1/vector_library",
+  evidence = list(hmdb_pathways = "C:/MSI2Function/reference/2026.12.1/pathways/hmdb_pathways.tsv", reactome_mapping = "C:/MSI2Function/reference/2026.12.1/pathways/hmdb_reactome.tsv", output_dir = file.path(work, "evidence")),
+  resources = NULL,
+  mfc_output_dir = file.path(work, "mfc")
+)
+`;
+  const calls = steps.map((st) => (steps.length > 1 ? `\n# Step ${st.slice(1)}\n` : '\n') + `res <- msidataset::run_pipeline(pipeline, to = "${STEP_TO_MOCK[st]}", cache_dir = cache_dir)\n`).join('');
+  return { name: steps.length === 1 ? STEP_FILE[steps[0]] : 'pipeline.R', code: head + calls, source: ran ? 'run' : 'draft' };
+}
