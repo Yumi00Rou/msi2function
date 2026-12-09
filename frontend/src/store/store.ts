@@ -697,6 +697,13 @@ export class AppStore {
     }
   }
   /** Pick a local reference pack file; returns false when cancelled. */
+  async openProjectFolder(id: string) {
+    try {
+      await api.OpenProjectFolder(id);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
   async chooseReferencePack(): Promise<boolean> {
     try {
       const path = await api.ChooseReferencePack();

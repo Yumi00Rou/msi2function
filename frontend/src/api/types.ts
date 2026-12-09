@@ -259,6 +259,8 @@ export interface Backend {
   CreateDemoProject(): Promise<Project>;
   RenameProject(id: string, name: string): Promise<Project>;
   DeleteProject(id: string): Promise<void>;
+  /** Shows the project's folder in Explorer / Finder. */
+  OpenProjectFolder(id: string): Promise<void>;
   /** Opens a native file picker in Go; copy progress arrives as import:progress. Resolves to the updated project when copied === total. */
   AddData(projectId: string): Promise<Project>;
   ImportLabels(projectId: string): Promise<Project>;

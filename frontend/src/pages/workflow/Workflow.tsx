@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { ArrowRight, Check, Database, FolderPlus, Play, Square, SlidersHorizontal, Terminal } from 'lucide-react';
+import { ArrowRight, Check, Database, FolderOpen, FolderPlus, Play, Square, SlidersHorizontal, Terminal } from 'lucide-react';
 import { STEP_IDS, STEP_STAGES, type Project, type StepId } from '../../api/types';
 import { store } from '../../store/store';
 import { useApp } from '../../store/useStore';
@@ -374,6 +374,7 @@ export function Workflow() {
         </div>
         <div className="analysis-actions">
           <button className="btn sm" aria-expanded={!collapsed} onClick={toggle}><SlidersHorizontal />{collapsed ? t('showSettings') : t('hideSettings')}</button>
+          <button className="btn sm" title={t('projectFolderT')} onClick={() => void store.openProjectFolder(p.id)}><FolderOpen />{t('projectFolder')}</button>
           <button className="btn sm" disabled={!!job} onClick={() => { store.selectStep('s1'); void store.addData(); }}><FolderPlus />{t('addData')}</button>
           <button className="btn sm" disabled={!!allBlocker} title={allBlocker && allBlocker !== 'busy' && allBlocker !== 'nothing' ? allBlocker : undefined} onClick={() => void store.runAll()}>
             <Play />{t('runAll')}<span style={{ opacity: 0.55, fontSize: 11 }}>{mac ? '⇧⌘R' : 'Ctrl F5'}</span>

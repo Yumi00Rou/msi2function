@@ -60,6 +60,8 @@ var en = map[string]string{
 	"无法创建数据目录。":                                    "Could not create the data folder.",
 	"无法创建项目文件夹，请检查数据目录是否可写。":                       "Could not create the project folder. Check that the data folder is writable.",
 	"无法创建项目的 data 文件夹。":                            "Could not create the project's data folder.",
+	"找不到项目文件夹。":                                    "The project folder was not found.",
+	"无法打开项目文件夹。":                                   "Could not open the project folder.",
 	"无法打开文件对话框。":                                   "Could not open the file dialog.",
 	"无法移动参考资源文件。":                                  "Could not move the reference files.",
 	"无法读取所选文件所在的文件夹。":                              "Could not read the folder of the selected file.",

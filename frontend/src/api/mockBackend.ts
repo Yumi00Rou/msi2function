@@ -33,7 +33,7 @@ import {
 
 type Handler<K extends EventName> = (p: EventMap[K]) => void;
 
-const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+const clone = <T,>(x: T): T => (x === undefined ? x : (JSON.parse(JSON.stringify(x)) as T));
 const err = (message: string, detail: string): ApiError => ({ message, detail });
 const pad = (n: number) => String(n).padStart(2, '0');
 const stamp = (d = new Date()) =>
@@ -276,6 +276,7 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
       p.name = name.trim();
       return later(p);
     },
+    OpenProjectFolder: async () => {},
     DeleteProject: (id) => {
       if (job?.projectId === id) return fail(err('Stop the running step before deleting this project.', 'mock: job running'));
       projects = projects.filter((p) => p.id !== id);

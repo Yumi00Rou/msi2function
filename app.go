@@ -211,6 +211,21 @@ func (a *App) DeleteProject(id string) error {
 	return a.store.Delete(id)
 }
 
+// OpenProjectFolder shows the project's folder in Explorer / Finder.
+func (a *App) OpenProjectFolder(id string) error {
+	if _, err := a.store.Get(id); err != nil {
+		return err
+	}
+	dir := a.store.Layout.Project(id)
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return apperr.New("找不到项目文件夹。", err)
+	}
+	if err := proc.OpenFolder(dir); err != nil {
+		return apperr.New("无法打开项目文件夹。", err)
+	}
+	return nil
+}
+
 // ensureIdle refuses changes to a project whose job or import is running.
 func (a *App) ensureIdle(projectID string) error {
 	if j := a.runner.Current(); j != nil && j.ProjectID == projectID {

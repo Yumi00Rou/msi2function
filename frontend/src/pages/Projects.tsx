@@ -65,6 +65,7 @@ export function Projects() {
             <Kv k={t('cCreated')}>{fmtDate(sel.created)}</Kv>
             <div className="flex flex-wrap gap-2" style={{ padding: '16px 20px 18px' }}>
               <button className="btn p" onClick={() => store.openProject(sel.id, 'workflow')}>{t('open')}</button>
+              <button className="btn" title={t('projectFolderT')} onClick={() => void store.openProjectFolder(sel.id)}><FolderOpen />{t('projectFolder')}</button>
               <button className="btn" onClick={() => store.set({ dialog: { kind: 'rename', id: sel.id } })}>{t('rename')}</button>
               <button className="btn q" style={{ color: 'var(--color-err)' }} onClick={() => store.set({ dialog: { kind: 'delete', id: sel.id } })}>{t('del')}</button>
             </div>

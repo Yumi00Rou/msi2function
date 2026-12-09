@@ -126,7 +126,7 @@ s3–s5 差异特征为 0 时退出码仍是 0，manifest 里 `counts.de_feature
 
 ## 8. Go ⇄ 前端
 
-绑定方法（立即返回）：`ListProjects, GetProject, CreateProject, RenameProject, DeleteProject, AddData, ImportLabels, SaveParams, RunSteps, StopRun, ListTools, InstallTool, UninstallTool, CancelToolJob, LaunchShiny, StopShiny, ListRuns, GetRunLog, GetResult, GetSettings, SaveSettings, Env`。
+绑定方法（立即返回）：`ListProjects, GetProject, CreateProject, RenameProject, DeleteProject, OpenProjectFolder（在资源管理器 / 访达中打开项目文件夹）, AddData, ImportLabels, SaveParams, RunSteps, StopRun, ListTools, InstallTool, UninstallTool, CancelToolJob, LaunchShiny, StopShiny, ListRuns, GetRunLog, GetResult, GetSettings, SaveSettings, Env`。
 
 事件（Go 推送）：
 
