@@ -251,7 +251,8 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
       const p = findP(id);
       return p ? later(p) : fail(err('This project no longer exists.', `mock: project ${id} not found`));
     },
-    CreateDemoProject: () => fail(err('The demo needs the desktop app.', 'mock: CreateDemoProject runs in Go')),
+    UseDemoData: () => fail(err('The demo data needs the desktop app.', 'mock: UseDemoData runs in Go')),
+    ToolsDemo: () => fail(err('The Tools need the desktop app.', 'mock: no R worker')),
     ChooseFolder: async () => 'D:\\Research\\MSI projects',
     StorageInfo: () =>
       later({
@@ -281,7 +282,8 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
     ToolsLoadROIs: async () => [],
     ToolsSaveROIs: async () => {},
     SaveTextFile: async (name) => `C:\\Users\\you\\Downloads\\${name}`,
-    CreateProject: (name, location) => {
+    CreateProject: (name, location, start) => {
+      if (start) return fail(err('The demo data needs the desktop app.', 'mock: demo copy runs in Go'));
       const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
       let id = base;
       for (let i = 2; findP(id); i++) id = `${base}-${i}`;
@@ -431,11 +433,15 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
       emit('tool:done', { toolId: id, ok: false, error: 'Cancelled' });
       return later(undefined);
     },
-    LaunchShiny: (id) => {
-      if (!toolOf(id)?.installed) return fail(err('Install this app first.', id));
-      return later('http://127.0.0.1:[port]', 1600);
-    },
-    StopShiny: () => later(undefined),
+    // Shiny apps need R: the mock only lists the registry entry.
+    ShinyList: () => later([{ id: 'mapa', name: 'MAPA', icon: 'network', package: 'mapashiny', min_version: '1.1.0', source: 'github:jaspershen-lab/mapashiny', launch: 'run_mapa_shiny',
+      description_en: 'Modular Analysis and Phenotype-informed Annotation: turns gene, protein or metabolite lists and enriched pathways into functional modules interpreted with large language models.',
+      description_zh: '模块化分析与表型导向注释：把基因、蛋白或代谢物列表及富集通路整合成功能模块，并用大模型解读。',
+      state: 'not_installed' as const, version: '', outdated: false, url: '', error: '' }]),
+    ShinyInstall: () => fail(err('Shiny apps need the desktop app.', 'mock: no R')),
+    ShinyStart: () => fail(err('Shiny apps need the desktop app.', 'mock: no R')),
+    ShinyStop: async () => {},
+    ShinyLog: async () => '',
     ListRuns: (projectId) => later(projectId ? runs.filter((r) => r.projectId === projectId) : runs),
     GetRunLog: (runId) => {
       const live = runLogs.get(runId);

@@ -8,3 +8,6 @@
 *.yaml text eol=lf
 *.sh   text eol=lf
 *.lock text eol=lf
+# Demo imaging data: keep byte-exact (the .imzML carries the .ibd checksum and offsets).
+*.imzML -text
+*.ibd binary

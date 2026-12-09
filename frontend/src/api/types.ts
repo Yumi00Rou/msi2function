@@ -113,6 +113,38 @@ export interface StorageInfo {
   projects: Record<string, number>;
 }
 
+export type DemoKind = 'neg' | 'pos';
+
+/** One Shiny app: registry entry + state. error is R's message, or "timeout:<s>" / "exit:<code>". */
+export interface ShinyApp {
+  id: string;
+  name: string;
+  icon: string;
+  package: string;
+  min_version: string;
+  source: string;
+  launch: string;
+  description_en: string;
+  description_zh: string;
+  state: 'not_installed' | 'installing' | 'stopped' | 'starting' | 'running' | 'failed';
+  version: string;
+  outdated: boolean;
+  url: string;
+  error: string;
+}
+
+/** Tools demo (tools/demo): dataset path and presets. */
+export interface ToolsDemoInfo {
+  path: string;
+  rois: { rois: { id: string; name: string; color: string; shape: { kind: 'rect' | 'polygon' | 'free'; points: [number, number][] } }[]; groups: { a: string; b: string } } | null;
+  defaults: {
+    ion_image: { mz: number; tol: number; unit: 'ppm' | 'da'; normalize: 'none' | 'tic' | 'rms'; cmap: string };
+    segmentation: { method: 'kmeans' | 'ssc'; k: number; r: number; seed: number };
+    differential: { method: 'wilcoxon' | 't'; fc: number; padj: number };
+  } | null;
+  mass: { formula: string; observed_mz: number; theoretical_mz: number; ion_mode?: 'positive' | 'negative' } | null;
+}
+
 /** Tools: the dataset held by the R worker (tools_worker.R "load"). */
 export interface ToolsDataset {
   path: string;
@@ -277,6 +309,7 @@ export interface EventMap {
   'run:done': RunDone;
   'tool:progress': ToolProgress;
   'tool:done': ToolDone;
+  'shiny:status': ShinyApp;
   'tools:progress': { fraction: number; stage: string; cmd: string };
 }
 export type EventName = keyof EventMap;
@@ -288,8 +321,11 @@ export type EventName = keyof EventMap;
 export interface Backend {
   ListProjects(): Promise<Project[]>;
   GetProject(id: string): Promise<Project>;
-  /** location "" = the default projects folder. */
-  CreateProject(name: string, location: string): Promise<Project>;
+  /** location "" = the default projects folder; start "neg" / "pos" copies that demo in, "" = empty. */
+  CreateProject(name: string, location: string, start: DemoKind | ''): Promise<Project>;
+  /** Copies a bundled demo into the project and fills in steps 01-02 and the ion mode. */
+  UseDemoData(projectId: string, kind: DemoKind): Promise<Project>;
+  ToolsDemo(): Promise<ToolsDemoInfo>;
   /** Native folder picker; "" = cancelled. */
   ChooseFolder(title: string): Promise<string>;
   StorageInfo(): Promise<StorageInfo>;
@@ -309,7 +345,6 @@ export interface Backend {
   ToolsLoadROIs(dataset: string): Promise<unknown>;
   ToolsSaveROIs(dataset: string, rois: unknown): Promise<void>;
   /** Creates a project from the bundled negative-ion demo (data, labels, params filled). */
-  CreateDemoProject(): Promise<Project>;
   RenameProject(id: string, name: string): Promise<Project>;
   DeleteProject(id: string): Promise<void>;
   /** Shows the project's folder in Explorer / Finder. */
@@ -331,8 +366,12 @@ export interface Backend {
   HFTokenStatus(): Promise<HFTokenInfo>;
   /** Checks the token with Hugging Face, then saves it ("" removes the saved token). */
   SaveHFToken(token: string): Promise<HFTokenInfo>;
-  LaunchShiny(id: ToolId): Promise<string>;
-  StopShiny(): Promise<void>;
+  /** Registered Shiny apps (tools/shiny/shiny_apps.json); changes arrive as "shiny:status". */
+  ShinyList(): Promise<ShinyApp[]>;
+  ShinyInstall(id: string): Promise<void>;
+  ShinyStart(id: string): Promise<ShinyApp>;
+  ShinyStop(id: string): Promise<void>;
+  ShinyLog(id: string): Promise<string>;
   ListRuns(projectId: string): Promise<RunRecord[]>;
   GetRunLog(runId: string): Promise<string[]>;
   GetResult(runId: string, name: string): Promise<ResultPayload>;

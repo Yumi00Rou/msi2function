@@ -103,6 +103,26 @@ function NeedRef() {
   );
 }
 
+/** Step 01 "Use demo data": a small menu with the two bundled demos (copied into the project). */
+function DemoButton({ disabled }: { disabled: boolean }) {
+  const { t } = useApp();
+  const [open, setOpen] = useState(false);
+  return (
+    <span style={{ position: 'relative' }}>
+      <button className="btn q" disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{t('useDemoData')}<ChevronDown /></button>
+      {open && (
+        <>
+          <button aria-label={t('close')} onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, border: 0, background: 'transparent', cursor: 'default', zIndex: 29 }} />
+          <div role="menu" className="menu" style={{ top: 38, left: 0, width: 220 }}>
+            <button className="mi" role="menuitem" onClick={() => { setOpen(false); void store.useDemoData('neg'); }}>{t('startDemoNeg')}</button>
+            <button className="mi" role="menuitem" onClick={() => { setOpen(false); void store.useDemoData('pos'); }}>{t('startDemoPos')}</button>
+          </div>
+        </>
+      )}
+    </span>
+  );
+}
+
 /** Status messages and the inputs of steps 01–02, between the metrics and the result tabs. */
 function StepInputs({ p, step, onLog }: { p: Project; step: StepId; onLog: () => void }) {
   const { s, t } = useApp();
@@ -162,7 +182,10 @@ ERROR: ${errMsg ?? ''}`)}>{t('copyError')}</button>
             ) : (
               <>
                 <span>{t('dropHere')}</span>
-                <button className="btn" disabled={!!s.job} onClick={() => void store.addData()}>{t('addData')}…</button>
+                <span className="flex flex-wrap items-center justify-center gap-2">
+                  <button className="btn" disabled={!!s.job} onClick={() => void store.addData()}>{t('addData')}…</button>
+                  <DemoButton disabled={!!s.job} />
+                </span>
               </>
             )}
           </div>

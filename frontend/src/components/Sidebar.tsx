@@ -1,4 +1,4 @@
-import { Activity, CircleHelp, FlaskConical, Folder, Info, Layers3, Settings } from 'lucide-react';
+import { Activity, AppWindow, CircleHelp, FlaskConical, Folder, Info, Layers3, Settings } from 'lucide-react';
 import type { ReactNode } from 'react';
 import appIcon from '../assets/appicon.svg';
 import labLogo from '../assets/shenlab_logo.png';
@@ -50,6 +50,7 @@ export function Sidebar() {
         {nav('projects', <Folder />, t('projects'), s.projects.length ? <span className="count">{s.projects.length}</span> : null)}
         {nav('workflow', <Activity />, t('workflow'), job ? <span className="adot run" aria-label={t('st_running')} /> : null)}
         {nav('tools', <FlaskConical />, t('tools'))}
+        {nav('shiny', <AppWindow />, 'Shiny', s.shinyApps.some((a) => a.state === 'running') ? <span className="adot run" aria-label={t('shRunning')} /> : null)}
       </nav>
       <span style={{ flex: '1 1 auto' }} />
       {job && jobProject && (

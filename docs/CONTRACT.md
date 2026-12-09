@@ -164,7 +164,7 @@ s3–s5 差异特征为 0 时退出码仍是 0，manifest 里 `counts.de_feature
 10. 运行一个"等待中"的步骤时，前端和 Go 都会先把上游未完成（非 done / insufficient）的步骤排进队列。（2026-12-03 已实现）
 11. Settings 增加 `theme`："system"（默认）| "light" | "dark"。前端在 `<html>` 上设 `data-theme`，颜色全部走 `index.css` 里的 `--color-*` 变量。这一条推翻了指南 §11.1 的"只做浅色"，macOS 窗口不再固定 Aqua 外观。（2026-12-04，用户要求，已实现）
 12. 各步新增输出 `viz.json`（manifest 里 kind 为 `"viz"`），供「图表」标签画空间图。图像为按像素网格行优先排列的 uint8，base64 编码；0 表示没有像素，1–255 为按该图 99 分位数缩放的强度。各步内容：s1 为 `tic`、`spectrum`（前 3000 个特征的平均强度）和 `images`（平均强度前 30）；s2 为 `regions`（区域编码加图例）；s3 为 `images`（每个方向显著性前 8）；s6 为 `modules`（每个模块的平均空间图）。离子强度先按 TIC 归一化。旧的运行没有这个文件，界面会提示重新运行。（2026-12-08 已实现）
-13. 新增 Go 绑定 `CreateDemoProject()`：用 App 内置的负离子示例数据建一个参数已填好的项目，数据来自 `tools/msidataset/demo_negative/`。（2026-12-08 已实现）
+13. ~~`CreateDemoProject()`~~（2026-12-09 删除）。示例数据改为 `tools/demo/`（见其 README）：`CreateProject(name, location, start)` 的 start 为 "neg"/"pos" 时把示例复制进新项目；`UseDemoData(projectId, kind)` 给已有项目填入示例；`ToolsDemo()` 返回工具页示例。导入 CSV 时 Go 先核对强度列数与 m/z 个数。
 14. 结果表只有表头时，Go 也发送 `rows: []`；前端加了错误边界，单个视图出错不再白屏。（2026-12-08 已实现）
 15. 项目视图（`ListProjects` / `GetProject` 等的返回值）总是带 `params.s2`（新项目为 `{reference:"", comparison:"", exclude:[]}`）和 `params.s4`；project.json 里仍可以没有 s2。导入区域标注后，如果还没选区域，Go 自动选像素最多的两个区域（大的为参照），名为 VESSEL / background 等的区域放进 exclude。前端 `api.ts` 也会补齐缺失的参数对象。（2026-12-08，修复新项目打开「流程」页崩溃）
 16. 错误 JSON 增加 `messageEn`：`{message, messageEn, detail}`。英文表在 `internal/apperr/en.go`，`TestEnglishCoversAllMessages` 保证代码里每条消息都有英文。前端按界面语言选择；tool:done 的 `error` 也按此解析，不再直接显示 JSON。（2026-12-08）

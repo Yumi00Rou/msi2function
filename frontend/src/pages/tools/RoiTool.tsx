@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MousePointer2, Pencil, Square as SquareIcon, Spline, Trash2 } from 'lucide-react';
 import { api } from '../../api/api';
 import { store } from '../../store/store';
@@ -8,7 +8,7 @@ import { Spectrum } from './plots/Spectrum';
 import { catColor } from './plots/colormaps';
 import { toCSV } from './plots/export';
 import type { PlotHandle } from './plots/types';
-import { ToolFrame, useToolRun } from './ToolFrame';
+import { ToolFrame, useDemoDefaults, useToolRun } from './ToolFrame';
 import type { IonResult } from './IonImageTool';
 import { sticks } from './SpectrumTool';
 import { toolText } from './text';
@@ -41,6 +41,12 @@ export function RoiTool() {
   const [sel, setSel] = useState<string | null>(null);
   const { run, error, last } = useToolRun();
   const plot = useRef<PlotHandle>(null);
+  // Demo dataset: the statistics m/z (the example ROIs arrive with the dataset).
+  const demo = useDemoDefaults();
+  useEffect(() => {
+    const d = demo?.defaults?.ion_image;
+    if (d && !mz) setMz(String(d.mz));
+  }, [demo]); // eslint-disable-line react-hooks/exhaustive-deps
   const spec = useRef<PlotHandle>(null);
   const mzOk = Number(mz) > 0;
 

@@ -1,80 +1,129 @@
-import { openExternal } from '../api/api';
-import type { ToolId } from '../api/types';
+import { useEffect, useState, type ReactNode } from 'react';
+import { AppWindow, ArrowLeft, ExternalLink, Loader2, Network, Play, Square, Download, X } from 'lucide-react';
+import { api, openExternal } from '../api/api';
+import type { ShinyApp } from '../api/types';
 import { store } from '../store/store';
 import { useApp } from '../store/useStore';
-import { Bar, Kv, PageHead, Status } from '../components/ui';
+import { PageHead } from '../components/ui';
 
-const APPS: ToolId[] = ['sha', 'shb', 'shc'];
+const ICONS: Record<string, ReactNode> = { network: <Network />, app: <AppWindow /> };
 
+function stateLabel(a: ShinyApp, t: ReturnType<typeof useApp>['t']): string {
+  return {
+    not_installed: t('shNotInstalled'), installing: t('shInstalling'), stopped: t('shStopped'),
+    starting: t('shStarting'), running: t('shRunning'), failed: t('shFailed'),
+  }[a.state];
+}
+
+/** R's message, or a translated code from the Go side. */
+function errorText(e: string, t: ReturnType<typeof useApp>['t']): string {
+  const m = /^(timeout|exit):(\d+)$/.exec(e);
+  if (!m) return e;
+  return m[1] === 'timeout' ? t('shTimeout', { n: m[2] }) : t('shExited', { n: m[2] });
+}
+
+function LogModal({ id, onClose }: { id: string; onClose: () => void }) {
+  const { t } = useApp();
+  const [log, setLog] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => api.ShinyLog(id).then((l) => live && setLog(l)).catch(() => live && setLog(''));
+    void load();
+    const timer = setInterval(load, 2000); // the install log grows while it runs
+    return () => { live = false; clearInterval(timer); };
+  }, [id]);
+  return (
+    <div className="ov" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={t('viewLog')} className="code-modal">
+        <div className="flex items-center gap-2.5" style={{ padding: '10px 12px 10px 18px', borderBottom: '1px solid var(--color-line-2)' }}>
+          <b>{t('viewLog')}</b>
+          <span style={{ flex: '1 1 auto' }} />
+          <button className="ibtn" autoFocus title={t('close')} aria-label={t('close')} onClick={onClose}><X /></button>
+        </div>
+        <pre className="log" style={{ margin: 0, padding: '14px 18px', maxHeight: '70vh', overflow: 'auto', background: 'var(--color-soft)' }}>{log === null ? '…' : log || '—'}</pre>
+      </div>
+    </div>
+  );
+}
+
+/** The opened app, embedded below a slim toolbar. App.tsx keeps it mounted (hidden on
+ *  other pages) so the Shiny session survives page switches. */
+export function ShinyEmbed() {
+  const { s, t } = useApp();
+  const [logId, setLogId] = useState<string | null>(null);
+  const view = s.shinyApps.find((a) => a.id === s.shinyView) ?? null;
+  if (!view) return null;
+    return (
+      <div className="shiny-embed">
+        <div className="shiny-bar">
+          <button className="ibtn" title={t('shBack')} aria-label={t('shBack')} onClick={() => store.set({ shinyView: null })}><ArrowLeft /></button>
+          <b className="ell">{view.name}</b>
+          <span className={`st ${view.state === 'running' ? 'done' : view.state === 'failed' ? 'failed' : 'running'}`}><i />{stateLabel(view, t)}</span>
+          <span style={{ flex: '1 1 auto' }} />
+          <button className="ibtn" title={t('shOpenBrowser')} aria-label={t('shOpenBrowser')} disabled={!view.url} onClick={() => openExternal(view.url)}><ExternalLink /></button>
+          <button className="ibtn del" title={t('stop')} aria-label={t('stop')} disabled={view.state !== 'running' && view.state !== 'starting'} onClick={() => void store.shinyStop(view.id)}><Square /></button>
+        </div>
+        {view.state === 'running' && view.url ? (
+          <iframe className="shiny-frame" title={view.name} src={view.url} sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups" />
+        ) : view.state === 'failed' ? (
+          <div className="shiny-msg">
+            <span className="shiny-err">{errorText(view.error, t)}</span>
+            <button className="btn" onClick={() => setLogId(view.id)}>{t('viewLog')}</button>
+          </div>
+        ) : view.state === 'starting' ? (
+          <div className="shiny-msg"><Loader2 className="spin" /><span>{t('shStarting')}</span></div>
+        ) : (
+          <div className="shiny-msg"><button className="btn p" onClick={() => void store.shinyOpen(view.id)}><Play />{t('shStart')}</button></div>
+        )}
+        {logId && <LogModal id={logId} onClose={() => setLogId(null)} />}
+      </div>
+    );
+}
+
+/** Shiny: one card per registered app; an opened app is embedded below a slim toolbar. */
 export function Shiny() {
   const { s, t } = useApp();
-  const sh = s.shiny;
-  const sel = s.tools.find((x) => x.id === sh.pick);
-  const live = sh.active ? t(`tool_${sh.active}`) : '';
-  const status = (id: ToolId): [string, string] => {
-    const inst = s.tools.find((x) => x.id === id)?.installed;
-    if (sh.active === id) return ['running', sh.phase === 'starting' ? t('starting') : t('st_running')];
-    return inst ? ['ready', t('installed')] : ['off', t('notInstalled')];
-  };
-  const canLaunch = !!sel?.installed && sh.active !== sel.id;
+  const [logId, setLogId] = useState<string | null>(null);
+  useEffect(() => { void store.refreshShiny(); }, []);
+
   return (
     <>
-      <PageHead eyebrow={t('ebShiny')} title={t('shiny')}>
-        <button className="btn" onClick={() => store.go('tools')}>{t('tools')}</button>
-        <button className="btn" disabled={!sh.url} onClick={() => { if (sh.url) { openExternal(sh.url); store.toast(t('toBrowser')); } }}>{t('openBrowser')}</button>
-        <button className="btn" disabled={!sh.active} onClick={() => void store.stopShiny()}>{t('stop')}</button>
-        <button className="btn p" disabled={!canLaunch} onClick={() => sel && void store.launchShiny(sel.id)}>{t('launch')}</button>
-      </PageHead>
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="flex flex-col gap-4" style={{ flex: '1 1 280px', maxWidth: 340 }}>
-          <section className="card">
-            <div className="ch"><span className="h2">{t('shiny')}</span></div>
-            {APPS.map((id) => (
-              <div key={id} className={`tr ${id === sh.pick ? 'on' : ''}`} style={{ gridTemplateColumns: 'minmax(0, 1fr)', minHeight: 58 }}>
-                <button className="rb" aria-pressed={id === sh.pick} onClick={() => store.set({ shiny: { ...sh, pick: id } })} onDoubleClick={() => void store.launchShiny(id)}>
-                  <span className="flex min-w-0 flex-col gap-0.5"><b className="ell">{t(`tool_${id}`)}</b><Status status={status(id)[0]} label={status(id)[1]} /></span>
-                </button>
+      <PageHead eyebrow={t('ebShiny')} title={t('shiny')} />
+      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+        {s.shinyApps.map((a) => {
+          const desc = s.lang === 'zh' ? a.description_zh : a.description_en;
+          const busy = a.state === 'installing' || a.state === 'starting';
+          return (
+            <div key={a.id} className="tcard static shiny-card">
+              <div className="flex w-full items-center justify-between">
+                <span className="tile-ic">{ICONS[a.icon] ?? <AppWindow />}</span>
+                <span className={`st ${a.state === 'running' ? 'done' : a.state === 'failed' ? 'failed' : busy ? 'running' : 'off'}`}><i />{stateLabel(a, t)}</span>
               </div>
-            ))}
-          </section>
-          {sel && (
-            <section className="card">
-              <div className="ch"><div className="flex min-w-0 flex-col"><span className="mut" style={{ fontSize: 12 }}>{t('details')}</span><span className="h2 ell">{t(`tool_${sel.id}`)}</span></div></div>
-              <Kv k={t('about')}>{t('aboutTool_shiny')}</Kv>
-              <Kv k={t('cStatus')}><Status status={status(sel.id)[0]} label={status(sel.id)[1]} /></Kv>
-              <Kv k={t('cVersion')}>{sel.version ?? '—'}</Kv>
-              {s.settings.advanced && <Kv k={t('address')}>{sh.active === sel.id && sh.url ? sh.url : '—'}</Kv>}
-            </section>
-          )}
-        </div>
-        <section className="card flex flex-col" style={{ flex: '999 1 520px', minHeight: 520 }} aria-label="App">
-          {sh.active && sh.phase === 'running' && (
-            <>
-              <div className="ch"><Status status="running" t={t} /><b className="ell">{live}</b><span className="mut" style={{ fontSize: 12 }}>{sh.url}</span><span style={{ flex: '1 1 auto' }} /><button className="btn q" onClick={() => store.toast(t('reload'))}>{t('reload')}</button></div>
-              {store.isMock || !sh.url ? (
-                <div className="flex items-center justify-center" style={{ flex: '1 1 auto', margin: 18, minHeight: 420, borderRadius: 8, background: 'var(--color-soft)', color: 'var(--color-mute)', textAlign: 'center', padding: 16 }}>{t('appBody')}</div>
-              ) : (
-                <iframe title={live} src={sh.url} style={{ flex: '1 1 auto', minHeight: 460, border: 0, borderRadius: '0 0 12px 12px' }} />
-              )}
-            </>
-          )}
-          {sh.active && sh.phase === 'starting' && (
-            <div className="flex w-full flex-col items-start justify-center gap-3" style={{ flex: '1 1 auto', padding: 40, maxWidth: 420, margin: '0 auto' }}>
-              <Status status="running" label={t('starting')} />
-              <b style={{ fontSize: 20 }}>{live}</b>
-              <Bar pct={60} />
-              <span className="mut">{t('startingD')}</span>
+              <h3>{a.name}</h3>
+              <p>{desc}</p>
+              <div className="mut" style={{ fontSize: 12.5, marginTop: 8 }}>
+                {a.package} {a.version ? `· ${a.version}` : ''}{a.outdated ? ` · ${t('shOutdated', { v: a.min_version })}` : ''}
+              </div>
+              {a.state === 'failed' && a.error && <div className="shiny-err ell" title={errorText(a.error, t)} style={{ marginTop: 8 }}>{errorText(a.error, t)}</div>}
+              <div className="flex w-full flex-wrap items-center gap-2" style={{ marginTop: 'auto', paddingTop: 18 }}>
+                {a.state === 'not_installed' || a.outdated || (a.state === 'failed' && !a.version) ? (
+                  <button className="btn p" disabled={busy} onClick={() => void store.shinyInstall(a.id)}><Download />{a.outdated ? t('update') : t('install')}</button>
+                ) : a.state === 'installing' ? (
+                  <button className="btn" disabled><Loader2 className="spin" />{t('shInstalling')}</button>
+                ) : (
+                  <button className="btn p" onClick={() => void store.shinyOpen(a.id)}>{a.state === 'running' ? <AppWindow /> : <Play />}{a.state === 'running' ? t('shOpen') : t('shStart')}</button>
+                )}
+                {(a.state === 'running' || a.state === 'starting') && (
+                  <button className="btn" onClick={() => void store.shinyStop(a.id)}><Square />{t('stop')}</button>
+                )}
+                <span style={{ flex: '1 1 auto' }} />
+                <button className="tbtn" style={{ fontSize: 13 }} onClick={() => setLogId(a.id)}>{t('viewLog')}</button>
+              </div>
             </div>
-          )}
-          {!sh.active && (
-            <div className="flex w-full flex-col items-start justify-center gap-2.5" style={{ flex: '1 1 auto', padding: 40, maxWidth: 440, margin: '0 auto' }}>
-              <b style={{ fontSize: 20 }}>{t('noAppT')}</b>
-              <span className="mut">{t('noAppD')}</span>
-              <button className="btn p" style={{ marginTop: 6 }} disabled={!canLaunch} onClick={() => sel && void store.launchShiny(sel.id)}>{`${t('launch')} ${sel ? t(`tool_${sel.id}`) : ''}`}</button>
-            </div>
-          )}
-        </section>
+          );
+        })}
       </div>
+      {logId && <LogModal id={logId} onClose={() => setLogId(null)} />}
     </>
   );
 }

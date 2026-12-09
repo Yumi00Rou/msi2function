@@ -1,0 +1,94 @@
+{
+  "dataset": "kidney_neg",
+  "grid": {
+    "width": 98,
+    "height": 73,
+    "xmin": 5,
+    "ymin": 4,
+    "note": "points are grid coordinates: x - xmin, y - ymin; pixel (i, j) covers [i, i+1) x [j, j+1)"
+  },
+  "rois": [
+    {
+      "id": "demo-cortex",
+      "name": "Cortex",
+      "color": "#E69F00",
+      "shape": {
+        "kind": "rect",
+        "points": [
+          [
+            2,
+            30
+          ],
+          [
+            14,
+            30
+          ],
+          [
+            14,
+            42
+          ],
+          [
+            2,
+            42
+          ]
+        ]
+      }
+    },
+    {
+      "id": "demo-medulla",
+      "name": "Medulla",
+      "color": "#56B4E9",
+      "shape": {
+        "kind": "rect",
+        "points": [
+          [
+            48,
+            30
+          ],
+          [
+            60,
+            30
+          ],
+          [
+            60,
+            42
+          ],
+          [
+            48,
+            42
+          ]
+        ]
+      }
+    },
+    {
+      "id": "demo-vessel",
+      "name": "Vessel",
+      "color": "#009E73",
+      "shape": {
+        "kind": "rect",
+        "points": [
+          [
+            34,
+            22
+          ],
+          [
+            37,
+            22
+          ],
+          [
+            37,
+            25
+          ],
+          [
+            34,
+            25
+          ]
+        ]
+      }
+    }
+  ],
+  "groups": {
+    "a": "Cortex",
+    "b": "Medulla"
+  }
+}

@@ -14,6 +14,22 @@ export type Exports = {
   csv?: () => string;
 };
 
+/** Demo presets, only while the demo dataset is the loaded one. */
+export function useDemoDefaults() {
+  const { s } = useApp();
+  return s.tDemo && s.tds && s.tds.path === s.tDemo.path ? s.tDemo : null;
+}
+
+/** Empty result area: one centred Load demo button, nothing else. */
+export function LoadDemo() {
+  const { t } = useApp();
+  return (
+    <div className="tool-empty">
+      <button className="btn p" onClick={() => void store.toolsLoadDemo()}>{t('loadDemo')}</button>
+    </div>
+  );
+}
+
 /** The last request a tool ran (for the R code view). */
 export type LastRun = { cmd: ToolCmd; params: unknown } | null;
 
@@ -126,7 +142,7 @@ export function ToolFrame({
             </div>
           )}
           {error && log && <pre className="log tool-log">{log.join('\n') || '—'}</pre>}
-          {children}
+          {noData && !s.tLoad ? <LoadDemo /> : children}
         </div>
       </section>
       {code && last && <CodeModal last={last} onClose={() => setCode(false)} />}

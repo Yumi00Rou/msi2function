@@ -71,9 +71,9 @@ function normProject<T>(v: T): T {
 const normResult = <T,>(v: T): T => (Array.isArray(v) ? (v.map(normProject) as T) : normProject(v));
 
 const METHODS = [
-  'ListProjects', 'GetProject', 'CreateProject', 'CreateDemoProject', 'RenameProject', 'DeleteProject', 'OpenProjectFolder', 'ChooseFolder', 'StorageInfo', 'StepScript', 'PipelineScript', 'SaveTextFile', 'SaveBinaryFile', 'ToolsChooseData', 'ToolsLoad', 'ToolsCurrent', 'ToolsRun', 'ToolsCancel', 'ToolsLog', 'ToolsCode', 'ToolsLoadROIs', 'ToolsSaveROIs', 'AddData', 'ImportLabels',
-  'SaveParams', 'RunSteps', 'StopRun', 'ListTools', 'InstallTool', 'UninstallTool', 'CancelToolJob', 'ChooseReferencePack', 'DiskUsage', 'HFTokenStatus', 'SaveHFToken', 'LaunchShiny',
-  'StopShiny', 'ListRuns', 'GetRunLog', 'GetResult', 'GetSettings', 'SaveSettings', 'Env',
+  'ListProjects', 'GetProject', 'CreateProject', 'UseDemoData', 'ToolsDemo', 'RenameProject', 'DeleteProject', 'OpenProjectFolder', 'ChooseFolder', 'StorageInfo', 'StepScript', 'PipelineScript', 'SaveTextFile', 'SaveBinaryFile', 'ToolsChooseData', 'ToolsLoad', 'ToolsCurrent', 'ToolsRun', 'ToolsCancel', 'ToolsLog', 'ToolsCode', 'ToolsLoadROIs', 'ToolsSaveROIs', 'AddData', 'ImportLabels',
+  'SaveParams', 'RunSteps', 'StopRun', 'ListTools', 'InstallTool', 'UninstallTool', 'CancelToolJob', 'ChooseReferencePack', 'DiskUsage', 'HFTokenStatus', 'SaveHFToken', 'ShinyList', 'ShinyInstall', 'ShinyStart', 'ShinyStop', 'ShinyLog',
+  'ListRuns', 'GetRunLog', 'GetResult', 'GetSettings', 'SaveSettings', 'Env',
 ] as const satisfies readonly (keyof Backend)[];
 
 function wailsBackend(app: WailsApp): Backend {

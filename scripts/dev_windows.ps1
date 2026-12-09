@@ -1,13 +1,13 @@
 # Windows development build of MSI2Function (2026-12-03).
 # Runs the real msidataset pipeline with a local R instead of micromamba.
 #
-#   .\scripts\dev_windows.ps1 -Mode seed    # create the example project in the dev data root
 #   .\scripts\dev_windows.ps1 -Mode dev     # wails dev (window + http://localhost:34115 in a browser)
 #   .\scripts\dev_windows.ps1 -Mode build   # wails build -> build\bin\MSI2Function.exe
 #   .\scripts\dev_windows.ps1 -Mode run     # start the built exe with the dev environment
 #
 # Adjust the four paths below for another machine.
-param([ValidateSet('seed', 'dev', 'build', 'run')][string]$Mode = 'dev')
+# Demo data: New project -> Start with Demo, or Step 01 -> Use demo data (tools/demo).
+param([ValidateSet('dev', 'build', 'run')][string]$Mode = 'dev')
 
 $Repo     = Split-Path -Parent $PSScriptRoot
 $DevRoot  = 'D:\MSI2Function_dev'
@@ -31,31 +31,8 @@ if (-not $env:GOPATH)     { $env:GOPATH     = Join-Path $DevRoot 'toolchain\gopa
 if (-not $env:GOMODCACHE) { $env:GOMODCACHE = Join-Path $DevRoot 'toolchain\gopath\pkg\mod' }
 if (-not $env:GOCACHE)    { $env:GOCACHE    = Join-Path $DevRoot 'toolchain\gocache' }
 
-function Seed {
-    $p = Join-Path $env:MSI2FUNCTION_DATA_ROOT 'projects\example'
-    $d = Join-Path $p 'data'
-    New-Item -ItemType Directory -Force $d | Out-Null
-    New-Item -ItemType Directory -Force (Join-Path $env:MSI2FUNCTION_REF_ROOT 'vector_library'), (Join-Path $env:MSI2FUNCTION_REF_ROOT 'pathways') | Out-Null
-    $ex = Join-Path $Repo 'tools\msidataset\example'
-    Copy-Item (Join-Path $ex 'pixels.csv'), (Join-Path $ex 'mz.tsv'), (Join-Path $ex 'labels.tsv') $d -Force
-    $bytes = (Get-ChildItem (Join-Path $d 'pixels.csv')).Length
-    $project = @"
-{
-  "id": "example", "name": "Example (synthetic kidney)", "desc": "Synthetic 80 x 60 pixel table shipped with tools/msidataset/example",
-  "created": "$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))",
-  "data": {"format": "csv", "files": ["data/pixels.csv"], "bytes": $bytes, "mzFile": "data/mz.tsv"},
-  "labels": {"file": "data/labels.tsv", "regions": [{"name": "cortex", "pixels": 2340}, {"name": "medulla", "pixels": 2347}, {"name": "VESSEL", "pixels": 113}]},
-  "params": {"s2": {"reference": "cortex", "comparison": "medulla", "exclude": ["VESSEL"]}, "s4": {"ionMode": "negative", "workers": 1}},
-  "steps": {}, "plan": ["s1", "s2", "s3", "s4", "s5", "s6"]
-}
-"@
-    [IO.File]::WriteAllText((Join-Path $p 'project.json'), $project, (New-Object Text.UTF8Encoding $false))
-    Write-Host "Seeded $p"
-}
-
 Set-Location $Repo
 switch ($Mode) {
-    'seed'  { Seed }
     'dev'   { wails dev }
     'build' { wails build -platform windows/amd64 -clean }
     # newest build\bin\MSI2Function*.exe (a running copy cannot be overwritten, so a new build may get another name)

@@ -168,7 +168,7 @@ cat ~/MSI2Function/reference/installed.json   # version 2026.12.1，root 指向 
 
 ### 7B. 手动导入 CSV（测导入路径）
 
-数据就在仓库的 `tools/msidataset/demo_negative/` 里，与 App 内置示例逐字节一致（2B 克隆的仓库里有；也可以用用户放在 `test_data_mac/` 里的副本）。
+2026-12-09 起示例数据在 `tools/demo/workflow/`（imzML + ibd，见 `tools/demo/README.md`），也可以在「新建项目」里选「示例（负离子）」直接带入。下面手动导入 CSV 的步骤用 `test_data_mac/` 里的副本。
 
 1. 主页 →「新建项目」→ 名字随意 → 创建。**应直接进入「流程」页，不崩溃**（之前崩溃的提示是 *Right side of assignment cannot be destructured*）。
 2. 第 01 步「添加数据…」→ 选 `pixels.csv` → 第二个对话框选 `mz.tsv`。
@@ -216,12 +216,12 @@ cat ~/MSI2Function/reference/installed.json   # version 2026.12.1，root 指向 
 
 ```bash
 MM=/Applications/MSI2Function.app/Contents/Resources/bin/micromamba
-T=~/MSI2Function/tools/msidataset; D=$T/demo_negative
+T=~/MSI2Function/tools/msidataset; D=/Applications/MSI2Function.app/Contents/Resources/tools/demo/workflow/kidney_neg
 REFROOT=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/MSI2Function/reference/installed.json")))["root"])')
 W=/tmp/m2f-smoke; rm -rf $W; mkdir -p $W
 cat > $W/config.json <<EOF
 {"step": "s6", "to": "build_llm_evidence", "cache_dir": "$W/cache",
- "pipeline": {"input": {"path": "$D/pixels.csv", "format": "csv", "mz": "$D/mz.tsv"},
+ "pipeline": {"input": {"path": "$D/kidney_neg.imzML", "format": "imzml", "mz": null},
               "labels": "$D/labels.tsv",
               "de": {"regions": ["cortex", "medulla"], "exclude": ["VESSEL"]},
               "ion_mode": "negative", "spectral": {"workers": 4},

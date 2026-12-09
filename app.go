@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
@@ -64,7 +63,7 @@ type App struct {
 
 // NewApp loads settings so the menu language is known before startup.
 func NewApp() *App {
-	a := &App{shiny: shiny.NewManager(), imports: map[string]context.CancelFunc{}}
+	a := &App{imports: map[string]context.CancelFunc{}}
 	s, _ := settings.Load("")
 	if root := os.Getenv(paths.EnvDataRoot); root != "" {
 		s.DataRoot = root
@@ -95,6 +94,11 @@ func (a *App) configure(root string) {
 		a.toolsrv.Close()
 	}
 	a.toolsrv = &toolsrv.Server{Command: a.toolsCommand, Emit: a.emit}
+	if a.shiny != nil {
+		a.shiny.StopAll()
+	}
+	shinyDir := filepath.Join(paths.BundledToolsDir(), "shiny")
+	a.shiny = shiny.NewManager(filepath.Join(shinyDir, "shiny_apps.json"), filepath.Join(root, "shiny"), a.shinyCommand, a.emit)
 	if d := a.tools.Dev; d != nil {
 		// Windows development build: run the real pipeline with a local R.
 		a.runner.Command = func(env runner.EnvInfo, configPath, outDir string) (string, []string, []string) {
@@ -174,7 +178,7 @@ func (a *App) shutdown(ctx context.Context) {
 	a.importMu.Unlock()
 	_ = a.tools.Cancel("")
 	a.toolsrv.Close()
-	a.shiny.Stop()
+	a.shiny.StopAll()
 	a.runner.StopAll()
 	proc.KillAll()
 }
@@ -202,10 +206,19 @@ func (a *App) GetProject(id string) (*project.Project, error) {
 }
 
 // CreateProject makes a project in location ("" = the default projects folder).
-func (a *App) CreateProject(name, location string) (*project.Project, error) {
+// start "neg" / "pos" fills it with that demo (copied); "" leaves it empty.
+func (a *App) CreateProject(name, location, start string) (*project.Project, error) {
 	p, err := a.store.CreateAt(name, "", location, a.currentSettings().Workers)
 	if err != nil {
 		return nil, err
+	}
+	if start != "" {
+		q, err := a.UseDemoData(p.ID, start)
+		if err != nil {
+			_ = a.store.Delete(p.ID)
+			return nil, err
+		}
+		return q, nil
 	}
 	return a.view(p), nil
 }
@@ -305,6 +318,11 @@ func (a *App) importData(projectID, path, mzPath string) (*project.Project, erro
 	src, err := importer.Inspect(path)
 	if err != nil {
 		return nil, err
+	}
+	if src.Format == "csv" && mzPath != "" {
+		if err := checkCSVPair(path, mzPath); err != nil {
+			return nil, err
+		}
 	}
 	dataDir := a.layout.ProjectData(projectID)
 	if _, _, err := importer.CheckSpace(dataDir, src.Bytes); err != nil {
@@ -549,27 +567,6 @@ func (a *App) UninstallTool(id string) error {
 
 func (a *App) CancelToolJob(toolID string) error { return a.tools.Cancel(toolID) }
 
-// LaunchShiny starts a lab Shiny app and returns its local URL.
-// TODO: which apps (sha/shb/shc) and where they are installed is open
-// (guide §15); for now an app is <root>/tools/shiny/<id>/ with app.R, run in
-// envs/<id> if present, else in the msidataset env.
-func (a *App) LaunchShiny(id string) (string, error) {
-	if !paths.SafeID(id) {
-		return "", apperr.Msg("Shiny 应用编号不合法。")
-	}
-	dir := filepath.Join(a.layout.Tools(), "shiny", id)
-	if !fsutil.Exists(dir) {
-		return "", apperr.New("这个 Shiny 应用还没有安装。", fmt.Errorf("missing %s", dir))
-	}
-	env := a.layout.Env(id)
-	if !fsutil.Exists(env) {
-		env = a.layout.MsiEnv()
-	}
-	return a.shiny.Launch(shiny.App{ID: id, Dir: dir, Micromamba: paths.Micromamba(), EnvPrefix: env, ExtraEnv: a.layout.MambaEnv()})
-}
-
-func (a *App) StopShiny() error { a.shiny.Stop(); return nil }
-
 // ---------------------------------------------------------------- settings
 
 func (a *App) GetSettings() (settings.Settings, error) { return a.currentSettings(), nil }
@@ -593,7 +590,7 @@ func (a *App) SaveSettings(s settings.Settings) (settings.Settings, error) {
 	a.settings = s
 	a.mu.Unlock()
 	if rootChanged {
-		a.shiny.Stop()
+		a.shiny.StopAll()
 		a.configure(s.DataRoot)
 		a.store.RecoverInterrupted()
 	}

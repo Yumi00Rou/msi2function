@@ -11,6 +11,9 @@ import {
   type StorageInfo,
   type ToolCmd,
   type ToolsDataset,
+  type ToolsDemoInfo,
+  type ShinyApp,
+  type DemoKind,
   type Project,
   type ProjectParams,
   type ResultPayload,
@@ -90,7 +93,9 @@ export interface AppState {
   imports: Record<string, { copied: number; total: number }>;
   results: Record<string, ResultEntry>;
   staleWarn: Record<string, boolean>;
-  shiny: { pick: ToolId; active: ToolId | null; phase: 'starting' | 'running' | null; url: string | null };
+  /** Shiny apps and the one shown embedded (null = card grid). */
+  shinyApps: ShinyApp[];
+  shinyView: string | null;
   palette: boolean;
   dialog: Dialog | null;
   toast: Toast | null;
@@ -108,6 +113,8 @@ export interface AppState {
   /** Workflow shows the open project (true) or the project cards (false). The open
    *  project and any running job stay in memory either way. */
   wfProject: boolean;
+  /** Tools demo presets once "Load demo" was used (null otherwise). */
+  tDemo: ToolsDemoInfo | null;
   /** Tools: shared dataset, load progress, running tool and cross-tool hand-offs. */
   tds: ToolsDataset | null;
   tdsPath: string;
@@ -156,7 +163,8 @@ export class AppStore {
     imports: {},
     results: {},
     staleWarn: {},
-    shiny: { pick: 'sha', active: null, phase: null, url: null },
+    shinyApps: [],
+    shinyView: null,
     palette: false,
     dialog: null,
     toast: null,
@@ -171,6 +179,7 @@ export class AppStore {
     storage: null,
     wfProject: false,
     tds: null,
+    tDemo: null,
     tdsPath: '',
     tLoad: null,
     tBusy: null,
@@ -223,6 +232,7 @@ export class AppStore {
       this.set({ env, settings, lang, projects, tools, runs, currentId, booted: true });
       void this.refreshHFToken();
       void this.refreshStorage();
+      void this.refreshShiny();
       this.applyTheme((q.get('theme') as Theme) || settings.theme || 'system');
       document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
       await this.applyDemo(q);
@@ -301,6 +311,7 @@ export class AppStore {
     onEvent('tools:progress', (e) =>
       this.set((s) => (s.tLoad ? { tLoad: { fraction: e.fraction, stage: e.stage } } : s.tBusy ? { tBusy: { ...s.tBusy, fraction: e.fraction, stage: e.stage } } : {})),
     );
+    onEvent('shiny:status', (e) => this.set((s) => ({ shinyApps: s.shinyApps.some((a) => a.id === e.id) ? s.shinyApps.map((a) => (a.id === e.id ? e : a)) : [...s.shinyApps, e] })));
     onEvent('import:progress', (e) => this.set((s) => ({ imports: { ...s.imports, [e.projectId]: { copied: e.copied, total: e.total } } })));
     onEvent('tool:progress', (e) =>
       this.set((s) => ({ toolJobs: { ...s.toolJobs, [e.toolId]: { kind: s.toolJobs[e.toolId]?.kind ?? 'install', phase: e.phase, fraction: e.fraction } } })),
@@ -494,6 +505,39 @@ export class AppStore {
     }
   }
   // ---------------------------------------------------------------- tools
+  /** Loads tools/demo kidney_neg (read in place) and keeps its presets for the tools. */
+  async toolsLoadDemo() {
+    let demo: ToolsDemoInfo;
+    try {
+      demo = await api.ToolsDemo();
+    } catch (e) {
+      this.fail(e);
+      return;
+    }
+    this.set({ tDemo: demo });
+    await this.toolsLoad(demo.path);
+    if (this.state.tds?.path && demo.rois && !((this.state.tResults.rois as unknown[] | undefined)?.length)) {
+      this.setToolResult('rois', demo.rois.rois);
+    }
+  }
+  /** Fills the current project with a bundled demo (Step 1 "Use demo data"). */
+  async useDemoData(kind: DemoKind) {
+    const p = this.current;
+    if (!p) return;
+    try {
+      this.set((s) => ({ imports: { ...s.imports, [p.id]: { copied: 0, total: 1 } } }));
+      this.replaceProject(await api.UseDemoData(p.id, kind));
+      this.toast(this.t('toAdded'));
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.set((s) => {
+        const imports = { ...s.imports };
+        delete imports[p.id];
+        return { imports };
+      });
+    }
+  }
   async toolsChooseAndLoad() {
     let path = '';
     try {
@@ -563,9 +607,9 @@ export class AppStore {
       this.fail(e);
     }
   }
-  async createProject(name: string, location: string) {
+  async createProject(name: string, location: string, start: DemoKind | '' = '') {
     try {
-      const p = await api.CreateProject(name, location);
+      const p = await api.CreateProject(name, location, start);
       this.set((s) => ({ projects: [...s.projects, p], currentId: p.id, dialog: null, projPick: p.id, selStep: { ...s.selStep, [p.id]: 's1' } }));
       this.go('workflow');
       this.set({ wfProject: true });
@@ -836,21 +880,36 @@ export class AppStore {
   }
 
   // ---------------------------------------------------------------- shiny
-  async launchShiny(id: ToolId) {
-    if (!this.tool(id)?.installed) return;
-    this.set({ shiny: { pick: id, active: id, phase: 'starting', url: null } });
+  async refreshShiny() {
     try {
-      const url = await api.LaunchShiny(id);
-      this.set((s) => (s.shiny.active === id ? { shiny: { ...s.shiny, phase: 'running', url } } : {}));
+      this.set({ shinyApps: await api.ShinyList() });
     } catch (e) {
-      this.set((s) => ({ shiny: { ...s.shiny, active: null, phase: null, url: null } }));
       this.fail(e);
     }
   }
-  async stopShiny() {
-    this.set((s) => ({ shiny: { ...s.shiny, active: null, phase: null, url: null } }));
+  async shinyInstall(id: string) {
     try {
-      await api.StopShiny();
+      await api.ShinyInstall(id);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+  /** Starts the app if needed and shows it embedded once it runs. */
+  async shinyOpen(id: string) {
+    this.set({ shinyView: id });
+    const app = this.state.shinyApps.find((a) => a.id === id);
+    if (app && (app.state === 'running' || app.state === 'starting')) return;
+    try {
+      const st = await api.ShinyStart(id);
+      this.set((s) => ({ shinyApps: s.shinyApps.map((a) => (a.id === id ? st : a)) }));
+    } catch (e) {
+      this.set({ shinyView: null });
+      this.fail(e);
+    }
+  }
+  async shinyStop(id: string) {
+    try {
+      await api.ShinyStop(id);
     } catch (e) {
       this.fail(e);
     }

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import { store } from '../../store/store';
 import { useApp } from '../../store/useStore';
@@ -7,7 +7,7 @@ import { IonImage } from './plots/IonImage';
 import { Scatter } from './plots/Scatter';
 import { toCSV } from './plots/export';
 import type { PlotHandle } from './plots/types';
-import { ToolFrame, useToolRun } from './ToolFrame';
+import { ToolFrame, useDemoDefaults, useToolRun } from './ToolFrame';
 import { toolText } from './text';
 
 export type SegResult = {
@@ -39,6 +39,16 @@ export function SegmentTool() {
   const [hi, setHi] = useState<number | null>(null);
   const { run, error, last } = useToolRun();
   const map = useRef<PlotHandle>(null);
+  // Demo dataset: the recommended method and k.
+  const demo = useDemoDefaults();
+  useEffect(() => {
+    const d = demo?.defaults?.segmentation;
+    if (!d || saved) return;
+    setMethod(d.method);
+    setK(String(d.k));
+    setR(String(d.r));
+    setSeed(String(d.seed));
+  }, [demo]); // eslint-disable-line react-hooks/exhaustive-deps
   const res = saved ?? null;
   const names = res ? res.sizes.map((n, i) => `${tt.cls} ${i + 1} (${n})`) : [];
   const ok = Number.isInteger(Number(k)) && Number(k) >= 2 && Number(k) <= 12 && Number.isInteger(Number(seed)) && Number(r) >= 0 && Number(r) <= 5 && Number(sh) >= 0;

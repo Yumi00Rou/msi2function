@@ -56,6 +56,8 @@ function NameDialog({ mode, id }: { mode: 'new' | 'rename'; id?: string }) {
   const sep = root.includes('\\') ? '\\' : '/';
   const [name, setName] = useState(target?.name ?? '');
   const defLoc = root ? `${root}${sep}projects` : '';
+  const [start, setStart] = useState<'' | 'neg' | 'pos'>('');
+  const [busy, setBusy] = useState(false);
   const [loc, setLoc] = useState(() => {
     try {
       return localStorage.getItem(LAST_LOC) || defLoc;
@@ -73,7 +75,8 @@ function NameDialog({ mode, id }: { mode: 'new' | 'rename'; id?: string }) {
       } catch {
         /* per-viewer convenience only */
       }
-      void store.createProject(name.trim(), samePath(loc, defLoc) ? '' : loc.trim());
+      setBusy(true);
+      void store.createProject(name.trim(), samePath(loc, defLoc) ? '' : loc.trim(), start).finally(() => setBusy(false));
     } else if (id) void store.renameProject(id, name.trim());
   };
   const browse = async () => {
@@ -95,11 +98,17 @@ function NameDialog({ mode, id }: { mode: 'new' | 'rename'; id?: string }) {
             </span>
           </label>
         )}
+        {mode === 'new' && (
+          <div className="fl"><span>{t('startWith')}</span>
+            <Seg value={start} label={t('startWith')} onChange={setStart}
+              options={[{ v: '', label: t('startEmpty') }, { v: 'neg', label: t('startDemoNeg') }, { v: 'pos', label: t('startDemoPos') }]} />
+          </div>
+        )}
         <button type="submit" hidden />
       </form>
       <Foot>
         <button className="btn" onClick={() => store.set({ dialog: null })}>{t('cancel')}</button>
-        <button className="btn p" disabled={!ok} onClick={submit}>{mode === 'new' ? t('create') : t('rename')}</button>
+        <button className="btn p" disabled={!ok || busy} onClick={submit}>{mode === 'new' ? t('create') : t('rename')}</button>
       </Foot>
     </Shell>
   );

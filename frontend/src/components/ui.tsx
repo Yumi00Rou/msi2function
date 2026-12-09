@@ -52,7 +52,7 @@ export function Seg<V extends string>({ value, options, onChange, label, disable
   return (
     <div className="seg" role="group" aria-label={label} style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>
       {options.map((o) => (
-        <button key={o.v} className={o.v === value ? 'on' : ''} aria-pressed={o.v === value} disabled={disabled || o.disabled} title={o.title} onClick={() => onChange(o.v)}>
+        <button type="button" key={o.v} className={o.v === value ? 'on' : ''} aria-pressed={o.v === value} disabled={disabled || o.disabled} title={o.title} onClick={() => onChange(o.v)}>
           {o.label}
         </button>
       ))}

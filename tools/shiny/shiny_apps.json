@@ -1,0 +1,19 @@
+[
+  {
+    "id": "mapa",
+    "name": "MAPA",
+    "icon": "network",
+    "package": "mapashiny",
+    "min_version": "1.1.0",
+    "source": "github:jaspershen-lab/mapashiny",
+    "deps": [
+      "github:tidymass/masstools",
+      "github:tidymass/metid",
+      "github:tidymass/metpath",
+      "github:jaspershen-lab/mapa"
+    ],
+    "launch": "run_mapa_shiny",
+    "description_en": "Modular Analysis and Phenotype-informed Annotation: turns gene, protein or metabolite lists and enriched pathways into functional modules interpreted with large language models.",
+    "description_zh": "模块化分析与表型导向注释：把基因、蛋白或代谢物列表及富集通路整合成功能模块，并用大模型解读。"
+  }
+]

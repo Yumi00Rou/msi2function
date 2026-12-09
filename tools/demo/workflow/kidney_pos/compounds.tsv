@@ -1,0 +1,89 @@
+mz	HMDB_ID	name	super_class	adduct
+439.451	HMDB0002230	Nonacosanoic acid	Lipids and lipid-like molecules	[M+H]+
+198.8973	HMDB0003231	Barium carbonate	Lipids and lipid-like molecules	[M+H]+
+597.5605	HMDB0006725	CE(14:0)	Lipids and lipid-like molecules	[M+H]+
+562.4231	HMDB0010699	CerP(d18:1/12:0)	Lipids and lipid-like molecules	[M+H]+
+755.6062	HMDB0013465	SM(d18:0/20:2(11Z,14Z))	Lipids and lipid-like molecules	[M+H]+
+475.3054	HMDB0030085	Pubescenol	Lipids and lipid-like molecules	[M+H]+
+699.6438	HMDB0031938	Arachisprenol 10	Lipids and lipid-like molecules	[M+H]+
+555.1708	HMDB0034268	Lippioside II	Lipids and lipid-like molecules	[M+H]+
+365.3778	HMDB0035154	(2Z,6E)-3,7,11,15,19-Pentamethyl-2,6-eicosadien-1-ol	Lipids and lipid-like molecules	[M+H]+
+698.6657	HMDB0035471	N-(2R-Hydroxypentacosanoyl)-2S-amino-1,3S,4R-octadecanetriol	Lipids and lipid-like molecules	[M+H]+
+503.3731	HMDB0037778	Ganoderiol I	Lipids and lipid-like molecules	[M+H]+
+395.2945	HMDB0038506	7,8-Dehydro-beta-micropteroxanthin	Lipids and lipid-like molecules	[M+H]+
+659.5609	HMDB0056284	DG(18:2n6/0:0/20:2n6)	Lipids and lipid-like molecules	[M+H]+
+554.5143	HMDB0241643	Heptacosanoylcarnitine	Lipids and lipid-like molecules	[M+H]+
+536.431	HMDB0241842	15-(3-Methyl-5-pentylfuran-2-yl)pentadecanoylcarnitine	Lipids and lipid-like molecules	[M+H]+
+338.3417	HMDB0244507	13-Docosenamide	Lipids and lipid-like molecules	[M+H]+
+425.3625	HMDB0244746	Bis(7-methyloctyl) Cyclohexane-1,2-dicarboxylate	Lipids and lipid-like molecules	[M+H]+
+319.2398	HMDB0245076	2-Chlorooctadecanoic acid	Lipids and lipid-like molecules	[M+H]+
+389.3163	HMDB0246483	17-N,N-Diethylcarbamoyl-4-methyl-4-azaandrostane-3-one	Lipids and lipid-like molecules	[M+H]+
+587.3062	HMDB0251322	Dihydroouabain	Lipids and lipid-like molecules	[M+H]+
+355.3207	HMDB0255988	Polypropylene	Lipids and lipid-like molecules	[M+H]+
+410.8363	HMDB0256131	2,3,5,6,8,8,10,10-Octachlorobornane	Lipids and lipid-like molecules	[M+H]+
+622.4806	HMDB0256190	1-Hexadecyl-2-dodecanoyl-glycero-3-phosphoethanolamine	Lipids and lipid-like molecules	[M+H]+
+641.6231	HMDB0304588	p-coumaroyl pentose	Lipids and lipid-like molecules	[M+H]+
+250.9457	HMDB0015210	Etidronate disodium (JP18/USP)	Organic acids and derivatives	[M+H]+
+421.2585	HMDB0032099	Dimethyl 3-methoxy-4-oxo-5-(8,11,14-pentadecatrienyl)-2-hexenedioate	Organic acids and derivatives	[M+H]+
+158.9698	HMDB0061737	Dimethyldithiophosphate	Organic acids and derivatives	[M+H]+
+677.1971	HMDB0062471	Glutathionyl-3-hydroxykynurenine glucoside	Organic acids and derivatives	[M+H]+
+201.0216	HMDB0062775	4-Vinylphenol sulfate	Organic acids and derivatives	[M+H]+
+399.3217	HMDB0241938	N-Stearoyl Asparagine	Organic acids and derivatives	[M+H]+
+870.2579	HMDB0244566	Cyclo(Ac-cys-asn-dmt-amf-gly-asp-cys)	Organic acids and derivatives	[M+H]+
+204.9835	HMDB0245621	Eprodisate	Organic acids and derivatives	[M+H]+
+241.1911	HMDB0250543	Cropropamide	Organic acids and derivatives	[M+H]+
+739.3926	HMDB0250822	Daclatasvir	Organic acids and derivatives	[M+H]+
+746.2311	HMDB0251680	Folcepri	Organic acids and derivatives	[M+H]+
+882.4297	HMDB0251738	Elbasvir	Organic acids and derivatives	[M+H]+
+420.8191	HMDB0251794	Endosulfan sulfate	Organic acids and derivatives	[M+H]+
+401.9916	HMDB0252823	Glutathione trisulfide	Organic acids and derivatives	[M+H]+
+588.2736	HMDB0253013	H-Gly-Arg-Gly-Asp-D-Ser-Pro-OH	Organic acids and derivatives	[M+H]+
+150.0219	HMDB0255024	N-(Mercaptoacetyl)glycine	Organic acids and derivatives	[M+H]+
+695.2916	HMDB0256201	Pegdinetanib	Organic acids and derivatives	[M+H]+
+527.0674	HMDB0257117	Benzenepropanoic acid, 4-hydroxy-alpha-(2-((3-(hydroxyamino)-3-oxo-1-(phenylmethyl)propyl)amino)-2-oxoethyl)-3-iodo-	Organic acids and derivatives	[M+H]+
+673.1698	HMDB0259939	Xylenol orange	Organic acids and derivatives	[M+H]+
+747.3185	HMDB0259960	Z-Ala-arg-arg-afc	Organic acids and derivatives	[M+H]+
+627.2308	HMDB0259962	Z-Asp-Glu-Val-Asp-fluoromethylketone	Organic acids and derivatives	[M+H]+
+709.224	HMDB0303464	Pradimicin B	Organic acids and derivatives	[M+H]+
+210.9887	HMDB0304189	4-phospho-hydroxy-L-threonine	Organic acids and derivatives	[M+H]+
+382.969	HMDB0304374	glutathioselenol	Organic acids and derivatives	[M+H]+
+801.2614	HMDB0001956	Heptacarboxylporphyrin III	Organoheterocyclic compounds	[M+H]+
+637.1593	HMDB0014582	Ceftazidime (USP)	Organoheterocyclic compounds	[M+H]+
+310.3104	HMDB0032740	N-Hexadecanoylpyrrolidine	Organoheterocyclic compounds	[M+H]+
+546.0183	HMDB0033533	Ceftiofur sodium	Organoheterocyclic compounds	[M+H]+
+593.5404	HMDB0034872	Cheritamine	Organoheterocyclic compounds	[M+H]+
+254.1652	HMDB0035384	Fenapanil	Organoheterocyclic compounds	[M+H]+
+682.3011	HMDB0040384	Neoacrimarine A	Organoheterocyclic compounds	[M+H]+
+721.2415	HMDB0061035	hydroxyitraconazole	Organoheterocyclic compounds	[M+H]+
+243.1492	HMDB0242212	(-)-Huperzine A (HupA)	Organoheterocyclic compounds	[M+H]+
+180.059	HMDB0244395	3-Methyl-2-benzothiazolone hydrazone	Organoheterocyclic compounds	[M+H]+
+340.8623	HMDB0246167	Endosulfan-ether	Organoheterocyclic compounds	[M+H]+
+264.0268	HMDB0246577	4-Pyridoxic acid 5'-phosphate	Organoheterocyclic compounds	[M+H]+
+218.003	HMDB0247643	4-(Aminosulfonyl)-7-fluoro-2,1,3-benzoxadiazole	Organoheterocyclic compounds	[M+H]+
+368.1969	HMDB0248788	{4-[4-(6-Carbamoyl-3,5-dimethylpyrazin-2-yl)phenyl]cyclohexyl}acetic acid	Organoheterocyclic compounds	[M+H]+
+366.2176	HMDB0249687	Caroverine	Organoheterocyclic compounds	[M+H]+
+545.0795	HMDB0252127	Eumelanins	Organoheterocyclic compounds	[M+H]+
+470.2649	HMDB0253814	Tert-Butyl 3-((3S,6S,12aS)-6-isobutyl-9-methoxy-1,4-dioxo-1,2,3,4,6,7,12,12a-octahydropyrazino[1',2':1,6]pyrido[3,4-b]indol-3-yl)propanoate	Organoheterocyclic compounds	[M+H]+
+232.0387	HMDB0254522	Methaniazide	Organoheterocyclic compounds	[M+H]+
+435.2615	HMDB0257211	Ribociclib	Organoheterocyclic compounds	[M+H]+
+225.0151	HMDB0257535	3-Amino-5-(3-thiophenyl)-2-thiophenecarboxamide	Organoheterocyclic compounds	[M+H]+
+157.1461	HMDB0258805	Tempo	Organoheterocyclic compounds	[M+H]+
+284.8674	HMDB0258873	Tetrachlorophthalic anhydride	Organoheterocyclic compounds	[M+H]+
+526.2719	HMDB0302835	N6'-Acetylkanamycin-B	Organoheterocyclic compounds	[M+H]+
+689.2322	HMDB0304886	Fosnetupitant	Organoheterocyclic compounds	[M+H]+
+528.1222		noise		
+285.4876		noise		
+378.9799		noise		
+294.873		noise		
+453.601		noise		
+436.9721		noise		
+213.4049		noise		
+471.9392		noise		
+616.2507		noise		
+830.7452		noise		
+593.9798		noise		
+611.6928		noise		
+332.8706		noise		
+623.0543		noise		
+794.1768		noise		
+414.4478		noise		

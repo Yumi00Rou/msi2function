@@ -652,3 +652,16 @@ a {
   .seg > button svg { width: 15px; height: 15px; }
   .tbtn svg { width: 14px; height: 14px; }
 }
+
+/* Shiny (2026-12-09): embedded app + cards; Tools empty state. */
+@layer components {
+  .shiny-embed { display: flex; flex-direction: column; flex: 1 1 auto; min-height: calc(100vh - 90px); border: 1px solid var(--color-line); border-radius: 10px; overflow: hidden; background: var(--color-bg); }
+  .shiny-bar { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-bottom: 1px solid var(--color-line-2); background: var(--color-side); font-size: 13.5px; }
+  .shiny-bar .ibtn { width: 30px; height: 30px; }
+  .shiny-frame { flex: 1 1 auto; width: 100%; border: 0; background: #fff; }
+  .shiny-msg { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; color: var(--color-mute); }
+  .shiny-msg svg { width: 22px; height: 22px; }
+  .shiny-err { color: var(--color-err); font-size: 13px; max-width: 720px; white-space: pre-wrap; text-align: center; }
+  .shiny-card .shiny-err { text-align: left; white-space: nowrap; max-width: 100%; }
+  .tool-empty { display: flex; align-items: center; justify-content: center; min-height: 280px; }
+}

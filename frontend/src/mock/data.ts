@@ -101,9 +101,6 @@ export function mockTools(): Tool[] {
       // Matches reference pack 2026.12.1, which carries positive-mode resources (positive/resources.yaml).
       resources: { negative: true, positive: true },
     },
-    { id: 'sha', kind: 'shiny', installed: true, version: '[version]', bytes: 120_000_000 },
-    { id: 'shb', kind: 'shiny', installed: true, version: '[version]', bytes: 95_000_000, updateAvailable: true },
-    { id: 'shc', kind: 'shiny', installed: false },
   ];
 }
 

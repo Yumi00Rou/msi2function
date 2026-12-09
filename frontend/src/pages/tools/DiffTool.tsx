@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { store } from '../../store/store';
 import { useApp } from '../../store/useStore';
 import { Seg } from '../../components/ui';
@@ -8,7 +8,7 @@ import { Heatmap } from './plots/Heatmap';
 import { BoxPlot } from './plots/BoxPlot';
 import { toCSV } from './plots/export';
 import type { PlotHandle } from './plots/types';
-import { ToolFrame, useToolRun } from './ToolFrame';
+import { ToolFrame, useDemoDefaults, useToolRun } from './ToolFrame';
 import type { IonResult } from './IonImageTool';
 import type { SegResult } from './SegmentTool';
 import { fill, toolText } from './text';
@@ -43,6 +43,18 @@ export function DiffTool() {
   const [detail, setDetail] = useState<{ mz: number; img: IonResult; box: GroupVals } | null>(null);
   const { run, error, last } = useToolRun();
   const vol = useRef<PlotHandle>(null);
+  // Demo dataset: group A / B from the example ROIs (Cortex vs Medulla) and the default test.
+  const demo = useDemoDefaults();
+  useEffect(() => {
+    if (!demo || source !== 'roi') return;
+    const g = demo.rois?.groups;
+    if (g) {
+      const ia = groups.names.indexOf(g.a), ib = groups.names.indexOf(g.b);
+      if (ia >= 0 && ib >= 0) { setA(ia); setB(ib); }
+    }
+    const d = demo.defaults?.differential;
+    if (d) { setMethod(d.method); setFc(String(d.fc)); setPthr(String(d.padj)); }
+  }, [demo, source, groups.names.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   const res = saved?.res ?? null;
   const ok = groups.names.length >= 2 && a !== b && a < groups.names.length && b < groups.names.length && Number(fc) >= 0 && Number(pthr) > 0 && Number(pthr) <= 1;
 

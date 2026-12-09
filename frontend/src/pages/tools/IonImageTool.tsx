@@ -7,7 +7,7 @@ import { IonImage, type IonHoverInfo } from './plots/IonImage';
 import type { Cmap } from './plots/colormaps';
 import { toCSV } from './plots/export';
 import type { PlotHandle } from './plots/types';
-import { ToolFrame, useToolRun } from './ToolFrame';
+import { ToolFrame, useDemoDefaults, useToolRun } from './ToolFrame';
 import { toolText } from './text';
 
 export type IonResult = {
@@ -43,6 +43,18 @@ export function IonImageTool() {
     const r = await run<IonResult>('ion_image', p);
     if (r) store.setToolResult('ion', { res: r, p, cmap });
   };
+
+  // Demo dataset: an m/z with a clear cortex / medulla difference, ready to run.
+  const demo = useDemoDefaults();
+  useEffect(() => {
+    const d = demo?.defaults?.ion_image;
+    if (!d || saved || mzs.some((m) => m.trim())) return;
+    setMzs([String(d.mz)]);
+    setTol(String(d.tol));
+    setUnit(d.unit);
+    setNorm(d.normalize);
+    setCmap(d.cmap as Cmap);
+  }, [demo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // An m/z handed over from Mean spectrum / Differential markers runs straight away.
   useEffect(() => {

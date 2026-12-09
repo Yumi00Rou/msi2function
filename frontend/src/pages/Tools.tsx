@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, BarChart3, Calculator, Database, Image, ScanSearch, Shapes, Sparkles, SquareDashedMousePointer } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BarChart3, Calculator, Database, Image, ScanSearch, Shapes, SquareDashedMousePointer } from 'lucide-react';
 import { api } from '../api/api';
 import { store } from '../store/store';
 import { useApp } from '../store/useStore';
@@ -25,7 +25,7 @@ const TOOLS: { key: Key; icon: ReactNode; data: boolean }[] = [
 
 /** Shared dataset: file, pixels, m/z range, ion mode; load or change it here. */
 function DatasetBar({ tt }: { tt: ToolText }) {
-  const { s } = useApp();
+  const { s, t } = useApp();
   const ds = s.tds;
   const load = s.tLoad;
   const name = (p: string) => p.split(/[\\/]/).pop() ?? p;
@@ -52,6 +52,7 @@ function DatasetBar({ tt }: { tt: ToolText }) {
       ) : (
         <span className="mut" style={{ flex: '1 1 auto' }}>{tt.noData}</span>
       )}
+      <button className="btn" disabled={!!load || !!s.tBusy} onClick={() => void store.toolsLoadDemo()}>{t('loadDemo')}</button>
       <button className={`btn ${ds ? '' : 'p'}`} disabled={!!load || !!s.tBusy} onClick={() => void store.toolsChooseAndLoad()}>{ds ? tt.changeData : tt.loadData}</button>
     </section>
   );
@@ -62,17 +63,23 @@ export function Tools() {
   const { s, t } = useApp();
   const tt = toolText(s.lang);
   const open = s.tOpen as Key | null;
-  const shiny = s.tools.filter((x) => x.kind === 'shiny');
 
   // ROIs come back with the dataset.
   const path = s.tds?.path;
   useEffect(() => {
     if (!path) return;
-    api.ToolsLoadROIs(path).then((r) => store.setToolResult('rois', Array.isArray(r) ? (r as Roi[]) : [])).catch(() => {});
+    api.ToolsLoadROIs(path).then((r) => {
+      const saved = Array.isArray(r) ? (r as Roi[]) : [];
+      const demo = store.state.tDemo;
+      // The demo comes with example ROIs until the user saves their own.
+      store.setToolResult('rois', saved.length ? saved : demo && demo.path === path && demo.rois ? (demo.rois.rois as Roi[]) : []);
+    }).catch(() => {});
   }, [path]);
 
   if (open) {
-    const view = { ion: <IonImageTool />, spec: <SpectrumTool />, seg: <SegmentTool />, roi: <RoiTool />, diff: <DiffTool />, mass: <MassCalculator lang={s.lang} /> }[open];
+    const mass = s.tDemo?.mass ?? null;
+    const view = { ion: <IonImageTool />, spec: <SpectrumTool />, seg: <SegmentTool />, roi: <RoiTool />, diff: <DiffTool />,
+      mass: <MassCalculator lang={s.lang} demo={mass} loadDemoLabel={t('loadDemo')} onLoadDemo={() => void api.ToolsDemo().then((d) => store.set({ tDemo: { ...(s.tDemo ?? d), mass: d.mass } })).catch((e) => store.fail(e))} /> }[open];
     const meta = TOOLS.find((x) => x.key === open);
     return (
       <>
@@ -100,20 +107,6 @@ export function Tools() {
           </button>
         ))}
       </div>
-      {shiny.length > 0 && (
-        <section>
-          <div className="sec" style={{ marginTop: 8 }}><h2>{t('shiny')}</h2></div>
-          <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-            {shiny.map((x) => (
-              <button key={x.id} className="tcard" onClick={() => { store.set({ shiny: { ...s.shiny, pick: x.id } }); store.go('shiny'); }}>
-                <span className="tile-ic red"><Sparkles /></span>
-                <h3>{t(`tool_${x.id}`)}</h3>
-                <p>{t('aboutTool_shiny')}</p>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
     </>
   );
 }

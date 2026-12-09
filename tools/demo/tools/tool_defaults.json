@@ -1,0 +1,24 @@
+{
+  "dataset": "kidney_neg",
+  "ion_image": {
+    "mz": 611.3589,
+    "compound": "(24E)-3beta,15alpha,22S-Triacetoxylanosta-7,9(11),24-trien-26-oic acid",
+    "log2fc_medulla_vs_cortex": -1.942,
+    "higher_in": "cortex",
+    "tol": 10,
+    "unit": "ppm",
+    "normalize": "tic",
+    "cmap": "viridis"
+  },
+  "segmentation": {
+    "method": "kmeans",
+    "k": 3,
+    "r": 1,
+    "seed": 1
+  },
+  "differential": {
+    "method": "wilcoxon",
+    "fc": 1,
+    "padj": 0.05
+  }
+}

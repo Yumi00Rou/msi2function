@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { adductsFor, ionMz, monoisotopicMass, neutralFromMz, ppmError, type IonModeSel } from './massCalc';
 
@@ -75,16 +75,28 @@ function tryMass(formula: string): { mass?: number; error?: string } {
   }
 }
 
-export function MassCalculator({ lang }: { lang: 'zh' | 'en' }) {
+export type MassDemo = { formula: string; observed_mz: number; theoretical_mz: number; ion_mode?: 'positive' | 'negative' };
+
+export function MassCalculator({ lang, demo, onLoadDemo, loadDemoLabel }: { lang: 'zh' | 'en'; demo?: MassDemo | null; onLoadDemo?: () => void; loadDemoLabel?: string }) {
   const l = L[lang];
   const [mode, setMode] = useState<Mode>('formula');
   const [ion, setIon] = useState<IonModeSel>('both');
-  const [formula, setFormula] = useState('C6H12O6');
+  const [formula, setFormula] = useState('');
   const [mzText, setMzText] = useState('');
   const [tolText, setTolText] = useState('5');
   const [cand, setCand] = useState('');
   const [thText, setThText] = useState('');
   const [copied, setCopied] = useState(false);
+  // Demo (tools/demo/tools/mass_examples.json): an example formula and an observed m/z for it.
+  useEffect(() => {
+    if (!demo) return;
+    setFormula(demo.formula);
+    setCand(demo.formula);
+    setMzText(String(demo.observed_mz));
+    setThText(String(demo.theoretical_mz));
+    setMode('mz');
+    if (demo.ion_mode) setIon(demo.ion_mode);
+  }, [demo]);
 
   const adducts = useMemo(() => adductsFor(ion), [ion]);
   const fm = useMemo(() => tryMass(formula), [formula]);
@@ -287,6 +299,8 @@ export function MassCalculator({ lang }: { lang: 'zh' | 'en' }) {
               </div>
             ))}
           </div>
+        ) : onLoadDemo && !formula.trim() && !mzText.trim() ? (
+          <div className="tool-empty"><button className="btn p" onClick={onLoadDemo}>{loadDemoLabel ?? 'Load demo'}</button></div>
         ) : (
           <div className="tr mut">{l.empty}</div>
         )}

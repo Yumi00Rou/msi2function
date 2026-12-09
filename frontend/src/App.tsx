@@ -11,7 +11,7 @@ import { Projects } from './pages/Projects';
 import { Workflow } from './pages/workflow/Workflow';
 import { Tools } from './pages/Tools';
 import { Runs } from './pages/Runs';
-import { Shiny } from './pages/Shiny';
+import { Shiny, ShinyEmbed } from './pages/Shiny';
 import { About } from './pages/About';
 import { Help } from './pages/Help';
 
@@ -69,7 +69,12 @@ export default function App() {
       <Sidebar />
       <div className="flex min-w-0 flex-col" style={{ flex: '1 1 0', height: '100vh', overflowY: 'auto' }}>
         <Header />
-        <main className="flex w-full flex-col gap-6" style={{ maxWidth: s.page === 'workflow' ? 1480 : 1180, margin: '0 auto', padding: s.page === 'workflow' ? '32px 32px 48px' : '52px 48px 48px' }}>
+        {s.shinyView && (
+          <div style={{ display: s.page === 'shiny' ? 'flex' : 'none', flexDirection: 'column', flex: '1 1 auto', minHeight: 0, padding: '12px 16px 16px' }}>
+            <ShinyEmbed />
+          </div>
+        )}
+        <main className="flex w-full flex-col gap-6" hidden={s.page === 'shiny' && !!s.shinyView} style={{ maxWidth: s.page === 'workflow' ? 1480 : 1180, margin: '0 auto', padding: s.page === 'workflow' ? '32px 32px 48px' : '52px 48px 48px' }}>
           {!s.booted && <div className="mut">{t('loading')}</div>}
           {s.bootError && <div className="alert" style={{ margin: 0 }}><b style={{ color: 'var(--color-err)' }}>{s.bootError.message}</b><span className="mut">{s.bootError.detail}</span></div>}
           {s.booted && !s.bootError && <ErrorBoundary resetKey={s.page} title={t('viewErr')} hint={t('viewErrHint')}>{page}</ErrorBoundary>}

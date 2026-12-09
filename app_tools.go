@@ -179,3 +179,30 @@ func (a *App) ToolsSaveROIs(dataset string, rois json.RawMessage) error {
 	}
 	return nil
 }
+
+// ToolsDemoInfo is the Tools demo: the kidney_neg imzML (read in place, never
+// modified) plus the presets in tools/demo/tools.
+type ToolsDemoInfo struct {
+	Path     string          `json:"path"`
+	Rois     json.RawMessage `json:"rois"`
+	Defaults json.RawMessage `json:"defaults"`
+	Mass     json.RawMessage `json:"mass"`
+}
+
+// ToolsDemo returns the bundled Tools demo.
+func (a *App) ToolsDemo() (ToolsDemoInfo, error) {
+	root := demoRoot()
+	info := ToolsDemoInfo{Path: filepath.Join(root, "workflow", "kidney_neg", "kidney_neg.imzML")}
+	if !fsutil.Exists(info.Path) {
+		return info, apperr.Msg("示例数据缺失。")
+	}
+	read := func(name string) json.RawMessage {
+		b, err := os.ReadFile(filepath.Join(root, "tools", name))
+		if err != nil || !json.Valid(b) {
+			return json.RawMessage("null")
+		}
+		return b
+	}
+	info.Rois, info.Defaults, info.Mass = read("rois_example.json"), read("tool_defaults.json"), read("mass_examples.json")
+	return info, nil
+}
