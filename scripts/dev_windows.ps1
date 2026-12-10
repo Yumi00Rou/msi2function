@@ -6,7 +6,7 @@
 #   .\scripts\dev_windows.ps1 -Mode run     # start the built exe with the dev environment
 #
 # Adjust the four paths below for another machine.
-# Demo data: New project -> Start with Demo, or Step 01 -> Use demo data (tools/demo).
+# Test data: create an empty project and add an .imzML from the demo data folder; Tools -> Load demo.
 param([ValidateSet('dev', 'build', 'run')][string]$Mode = 'dev')
 
 $Repo     = Split-Path -Parent $PSScriptRoot

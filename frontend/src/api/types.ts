@@ -113,7 +113,6 @@ export interface StorageInfo {
   projects: Record<string, number>;
 }
 
-export type DemoKind = 'neg' | 'pos';
 
 /** One Shiny app: registry entry + state. error is R's message, or "timeout:<s>" / "exit:<code>". */
 export interface ShinyApp {
@@ -322,9 +321,8 @@ export interface Backend {
   ListProjects(): Promise<Project[]>;
   GetProject(id: string): Promise<Project>;
   /** location "" = the default projects folder; start "neg" / "pos" copies that demo in, "" = empty. */
-  CreateProject(name: string, location: string, start: DemoKind | ''): Promise<Project>;
+  CreateProject(name: string, location: string): Promise<Project>;
   /** Copies a bundled demo into the project and fills in steps 01-02 and the ion mode. */
-  UseDemoData(projectId: string, kind: DemoKind): Promise<Project>;
   ToolsDemo(): Promise<ToolsDemoInfo>;
   /** Native folder picker; "" = cancelled. */
   ChooseFolder(title: string): Promise<string>;

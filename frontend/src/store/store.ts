@@ -13,7 +13,6 @@ import {
   type ToolsDataset,
   type ToolsDemoInfo,
   type ShinyApp,
-  type DemoKind,
   type Project,
   type ProjectParams,
   type ResultPayload,
@@ -520,24 +519,6 @@ export class AppStore {
       this.setToolResult('rois', demo.rois.rois);
     }
   }
-  /** Fills the current project with a bundled demo (Step 1 "Use demo data"). */
-  async useDemoData(kind: DemoKind) {
-    const p = this.current;
-    if (!p) return;
-    try {
-      this.set((s) => ({ imports: { ...s.imports, [p.id]: { copied: 0, total: 1 } } }));
-      this.replaceProject(await api.UseDemoData(p.id, kind));
-      this.toast(this.t('toAdded'));
-    } catch (e) {
-      this.fail(e);
-    } finally {
-      this.set((s) => {
-        const imports = { ...s.imports };
-        delete imports[p.id];
-        return { imports };
-      });
-    }
-  }
   async toolsChooseAndLoad() {
     let path = '';
     try {
@@ -607,9 +588,9 @@ export class AppStore {
       this.fail(e);
     }
   }
-  async createProject(name: string, location: string, start: DemoKind | '' = '') {
+  async createProject(name: string, location: string) {
     try {
-      const p = await api.CreateProject(name, location, start);
+      const p = await api.CreateProject(name, location);
       this.set((s) => ({ projects: [...s.projects, p], currentId: p.id, dialog: null, projPick: p.id, selStep: { ...s.selStep, [p.id]: 's1' } }));
       this.go('workflow');
       this.set({ wfProject: true });

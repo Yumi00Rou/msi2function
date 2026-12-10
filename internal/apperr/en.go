@@ -13,6 +13,7 @@ import (
 // arguments are taken back out of the formatted Chinese message, in order.
 // TestEnglishCoversAllMessages fails when a message in the code is missing here.
 var en = map[string]string{
+	"示例数据缺失。":                             "The demo data is missing.",
 	"Shiny 应用 30 秒内没有启动，详见日志。":            "The Shiny app did not start within 30 seconds. See the log.",
 	"Shiny 应用启动后马上退出了，详见日志。":              "The Shiny app quit right after starting. See the log.",
 	"Shiny 应用启动失败。":                       "The Shiny app could not start.",
@@ -78,7 +79,6 @@ var en = map[string]string{
 	"无法生成 R 代码。": "Could not build the R code.",
 	"ROI 数据无效。":  "The ROI data is not valid.",
 	"ROI 保存失败。":  "Could not save the ROIs.",
-	"未知示例数据 %s。": "Unknown demo data %s.",
 	"像素表读不出来。":   "The pixel table could not be read.",
 	"像素表有 %d 个强度列，m/z 列表有 %d 个值，两者必须一致。请检查是否选错了 m/z 列表。": "The pixel table has %d intensity columns but the m/z list has %d values; they must match. Check that you chose the right m/z list.",
 	"Shiny 应用列表读不出来。":        "The Shiny app list could not be read.",
@@ -119,7 +119,6 @@ var en = map[string]string{
 	"没有正在进行的安装。":                                   "No installation is in progress.",
 	"没有要运行的步骤。":                                    "There are no steps to run.",
 	"磁盘空间不足：需要约 %s，只剩 %s。":                         "Not enough disk space: about %s needed, %s free.",
-	"示例数据缺失。":                                      "The demo data is missing.",
 	"离子模式只能是负离子或正离子。":                              "Ion mode must be negative or positive.",
 	"第 04 步参数格式不对。":                                "The step 04 parameters are malformed.",
 	"第 04–06 步需要先在「首选项 → 组件」中安装参考资源。":              "Steps 04–06 need the reference pack. Install it in Preferences → Components.",

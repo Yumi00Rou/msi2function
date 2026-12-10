@@ -205,20 +205,11 @@ func (a *App) GetProject(id string) (*project.Project, error) {
 	return a.view(p), nil
 }
 
-// CreateProject makes a project in location ("" = the default projects folder).
-// start "neg" / "pos" fills it with that demo (copied); "" leaves it empty.
-func (a *App) CreateProject(name, location, start string) (*project.Project, error) {
+// CreateProject makes an empty project in location ("" = the default projects folder).
+func (a *App) CreateProject(name, location string) (*project.Project, error) {
 	p, err := a.store.CreateAt(name, "", location, a.currentSettings().Workers)
 	if err != nil {
 		return nil, err
-	}
-	if start != "" {
-		q, err := a.UseDemoData(p.ID, start)
-		if err != nil {
-			_ = a.store.Delete(p.ID)
-			return nil, err
-		}
-		return q, nil
 	}
 	return a.view(p), nil
 }

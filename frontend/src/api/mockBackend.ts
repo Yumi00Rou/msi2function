@@ -251,7 +251,6 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
       const p = findP(id);
       return p ? later(p) : fail(err('This project no longer exists.', `mock: project ${id} not found`));
     },
-    UseDemoData: () => fail(err('The demo data needs the desktop app.', 'mock: UseDemoData runs in Go')),
     ToolsDemo: () => fail(err('The Tools need the desktop app.', 'mock: no R worker')),
     ChooseFolder: async () => 'D:\\Research\\MSI projects',
     StorageInfo: () =>
@@ -282,8 +281,7 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
     ToolsLoadROIs: async () => [],
     ToolsSaveROIs: async () => {},
     SaveTextFile: async (name) => `C:\\Users\\you\\Downloads\\${name}`,
-    CreateProject: (name, location, start) => {
-      if (start) return fail(err('The demo data needs the desktop app.', 'mock: demo copy runs in Go'));
+    CreateProject: (name, location) => {
       const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
       let id = base;
       for (let i = 2; findP(id); i++) id = `${base}-${i}`;

@@ -52,8 +52,14 @@ type demoSummary struct {
 	} `json:"steps"`
 }
 
-// TestDemoSmoke creates a project from the bundled demo the way the New project card
-// does, runs steps 01-06 through the real runner and compares each step's manifest
+// demoSets: the workflow demos and the ion mode the user picks for them.
+var demoSets = map[string]struct{ name, ionMode string }{
+	"neg": {"kidney_neg", "negative"},
+	"pos": {"kidney_pos", "positive"},
+}
+
+// TestDemoSmoke sets up an empty project the way a user tests by hand (add the
+// .imzML, import labels.tsv, cortex vs medulla without VESSEL, ion mode), runs steps 01-06 through the real runner and compares each step's manifest
 // with tools/demo/expected/<demo>/summary.json.
 //
 //	DEMO_SMOKE=neg (or pos) plus the dev-build variables MSI2FUNCTION_RSCRIPT,
@@ -68,7 +74,29 @@ func TestDemoSmoke(t *testing.T) {
 	a := &App{imports: map[string]context.CancelFunc{}}
 	a.settings = settings.Defaults()
 	a.configure(root)
-	p, err := a.CreateProject("Demo smoke "+kind, "", kind)
+	p, err := a.CreateProject("Demo smoke "+kind, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(demoRoot(), "workflow", set.name)
+	if _, err := a.importData(p.ID, filepath.Join(dir, set.name+".imzML"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = a.store.Get(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.importLabels(p, filepath.Join(dir, "labels.tsv")); err != nil {
+		t.Fatal(err)
+	}
+	s2, _ := json.Marshal(map[string]any{"reference": "cortex", "comparison": "medulla", "exclude": []string{"VESSEL"}})
+	s4, _ := json.Marshal(map[string]any{"ionMode": set.ionMode, "workers": a.currentSettings().Workers})
+	p, err = a.store.Update(p.ID, func(q *project.Project) error {
+		if _, err := project.ApplyParams(q, "s2", s2); err != nil {
+			return err
+		}
+		_, err := project.ApplyParams(q, "s4", s4)
+		return err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

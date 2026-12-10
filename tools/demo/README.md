@@ -1,7 +1,7 @@
 # SpatialMetabo demo data
 
 **Simulated data.** Use them to learn and test the app, never to draw biological conclusions. This folder ships read-only inside the app (`Resources/tools/demo`). The app never runs on these files directly:
-- "New project → Start with: Demo" and Step 01 "Use demo data" **copy** the files into the project folder.
+- To test the workflow, create an empty project and add the .imzML in Step 01; the import **copies** the files into the project folder.
 - The Tools page reads `kidney_neg` in place, without changing it.
 
 ## Contents

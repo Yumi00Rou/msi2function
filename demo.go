@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"encoding/csv"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -13,61 +12,12 @@ import (
 
 	"msi2function/internal/apperr"
 	"msi2function/internal/paths"
-	"msi2function/internal/project"
 )
 
 // Demo data ships read-only in the bundled tools tree (tools/demo, see its
-// README). Projects never point at it: UseDemoData / CreateProject copy the
-// files into the project's data folder, so the demo can be rerun from scratch.
-
-// demoSets maps the UI's choice to tools/demo/workflow/<name>.
-var demoSets = map[string]struct{ name, ionMode string }{
-	"neg": {"kidney_neg", "negative"},
-	"pos": {"kidney_pos", "positive"},
-}
-
+// README). Projects never point at it: the user adds an .imzML from it like any
+// other data, and the import copies the files into the project.
 func demoRoot() string { return filepath.Join(paths.BundledToolsDir(), "demo") }
-
-// UseDemoData fills a project with a bundled demo ("neg" or "pos"): copies the
-// imzML/ibd and labels, picks cortex vs medulla (VESSEL left out) and sets the
-// ion mode, so Run all works straight away.
-func (a *App) UseDemoData(projectID, kind string) (*project.Project, error) {
-	set, ok := demoSets[kind]
-	if !ok {
-		return nil, apperr.Msg(fmt.Sprintf("未知示例数据 %s。", kind))
-	}
-	if err := a.ensureIdle(projectID); err != nil {
-		return nil, err
-	}
-	dir := filepath.Join(demoRoot(), "workflow", set.name)
-	imz := filepath.Join(dir, set.name+".imzML")
-	if _, err := os.Stat(imz); err != nil {
-		return nil, apperr.New("示例数据缺失。", err)
-	}
-	if _, err := a.importData(projectID, imz, ""); err != nil {
-		return nil, err
-	}
-	p, err := a.store.Get(projectID)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := a.importLabels(p, filepath.Join(dir, "labels.tsv")); err != nil {
-		return nil, err
-	}
-	s2, _ := json.Marshal(map[string]any{"reference": "cortex", "comparison": "medulla", "exclude": []string{"VESSEL"}})
-	s4, _ := json.Marshal(map[string]any{"ionMode": set.ionMode, "workers": a.currentSettings().Workers})
-	q, err := a.store.Update(projectID, func(q *project.Project) error {
-		if _, err := project.ApplyParams(q, "s2", s2); err != nil {
-			return err
-		}
-		_, err := project.ApplyParams(q, "s4", s4)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return a.view(q), nil
-}
 
 // csvFeatureColumns counts the intensity columns of a pixel CSV (x, y, TIC, then one per m/z).
 func csvFeatureColumns(path string) (int, error) {
