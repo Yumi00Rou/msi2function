@@ -3,6 +3,7 @@
 package importer
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -21,6 +22,31 @@ type Source struct {
 	Files  []string // absolute source paths; for imzml: [imzML, ibd]
 	Bytes  int64
 	Base   string // file base name without extension
+	// Polarity is "negative" / "positive" when the imzML declares it, else "".
+	Polarity string
+}
+
+// ImzMLPolarity reads the polarity cvParam from the start of an imzML file
+// (where the referenceable param groups and the first spectra are):
+// MS:1000129 negative scan, MS:1000130 positive scan. It returns "" when the
+// file declares neither, or both (mixed polarity).
+func ImzMLPolarity(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	buf := make([]byte, 8<<20)
+	n, _ := io.ReadFull(f, buf)
+	neg := bytes.Contains(buf[:n], []byte("MS:1000129"))
+	pos := bytes.Contains(buf[:n], []byte("MS:1000130"))
+	switch {
+	case neg && !pos:
+		return "negative"
+	case pos && !neg:
+		return "positive"
+	}
+	return ""
 }
 
 // FindPair resolves an .imzML (or .ibd) path to the matching pair in the
@@ -89,7 +115,7 @@ func Inspect(path string) (*Source, error) {
 			total += st.Size()
 		}
 		base := strings.TrimSuffix(filepath.Base(a), filepath.Ext(a))
-		return &Source{Format: "imzml", Files: []string{a, b}, Bytes: total, Base: base}, nil
+		return &Source{Format: "imzml", Files: []string{a, b}, Bytes: total, Base: base, Polarity: ImzMLPolarity(a)}, nil
 	case ".csv":
 		// TODO: the guide asks for an m/z list or a feature table alongside a
 		// pixel CSV; the contract has no field for it yet (see GO_BACKEND.md).

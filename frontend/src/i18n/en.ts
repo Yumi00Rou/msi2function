@@ -59,7 +59,7 @@ const en = {
   refRegion: 'Reference region', cmpRegion: 'Comparison region', exclRegions: 'Left out', none_: 'None', pick: 'Choose…',
   compare: 'Comparison', compareHint: 'Set in step 02. Fold change is comparison over reference.', deRule: 'Differential feature',
   tileHint: 'Paired 20 × 20 pixel blocks; each region needs at least 30 pixels per block.',
-  ionMode: 'Ion mode', negMode: 'Negative', posMode: 'Positive', adducts: 'Adducts', ionInherit: 'Taken from step 04.',
+  ionMode: 'Ion mode', negMode: 'Negative', posMode: 'Positive', adducts: 'Adducts', ionInherit: 'Taken from step 04.', ionDetected: 'Set from the data file ({m}). You can change it.', ionOverridden: 'The data file says {m}; changed by hand.',
   posHint: 'Uses the positive libraries in the reference package. Positive-mode results are not yet validated.', negHint: 'Negative-mode spectral libraries from the reference resources.',
   posMissing: 'The installed reference package has no positive-mode resources.', workers: 'Matching workers', workersHint: 'Number of parallel matching processes; the results are the same.',
   kRange: 'Cluster count k', kFixed: 'k: {a}–{b} (fixed)', kHint: 'select_k() tests k = 2..8; this is not adjustable.', pathways: 'Pathway files', bundled: 'From the reference package',

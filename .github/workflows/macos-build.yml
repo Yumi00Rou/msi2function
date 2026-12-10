@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba"
-          D="$PWD/tools/demo/workflow/kidney_neg"
+          D="$PWD/demo_data/demo_data_neg"
           W="$RUNNER_TEMP/smoke"; mkdir -p "$W"
           cat > "$W/config.json" <<EOF
           {"step": "s3", "to": "detect_de_features", "cache_dir": "$W/cache",
@@ -113,7 +113,7 @@ jobs:
           grep -v PROGRESS "$W/smoke.log" | tail -n 5
           ls -la "$W/out"
           head -5 "$W/out/de_features.tsv"
-          # tools/demo/expected/kidney_neg/summary.json: step 03 finds the 72 planted compounds
+          # demo_data/demo_data_neg/expected/summary.json: step 03 finds the 72 planted compounds
           grep -q '"de_features": 72' "$W/out/manifest.json" || { echo "::error title=smoke::de_features is not 72"; cat "$W/out/manifest.json"; exit 1; }
 
   app:
@@ -179,8 +179,10 @@ jobs:
           curl -fsSL -o mm-x64   "$base/micromamba-osx-64"
           lipo -create mm-arm64 mm-x64 -output "$RES/bin/micromamba"
           chmod +x "$RES/bin/micromamba"
-          # run_stage.R, locks/, vendor/*.tar.gz, demo data -> copied to <data root>/tools on install
-          rsync -a --exclude 'example_full' --exclude '*.R.bak' tools/msidataset "$RES/tools/"
+          # run_stage.R, locks/, vendor/*.tar.gz -> copied to <data root>/tools on install;
+          # shiny/ (registry + launcher) and the read-only test data stay in Resources
+          rsync -a --exclude '*.R.bak' tools/msidataset tools/shiny "$RES/tools/"
+          rsync -a --exclude scripts demo_data "$RES/"
           du -sh "$APP"
 
       - name: Sign with Developer ID

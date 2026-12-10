@@ -57,6 +57,8 @@ export interface ProjectData {
   format: 'imzml' | 'csv';
   files: string[];
   bytes: number;
+  /** Polarity declared in the imzML; the import copies it to step 04's ion mode. */
+  polarity?: 'negative' | 'positive';
 }
 
 export interface ProjectLabels {
@@ -132,7 +134,7 @@ export interface ShinyApp {
   error: string;
 }
 
-/** Tools demo (tools/demo): dataset path and presets. */
+/** Tools demo (<demo_data_dir>/demo_data_tools): dataset path and presets. */
 export interface ToolsDemoInfo {
   path: string;
   rois: { rois: { id: string; name: string; color: string; shape: { kind: 'rect' | 'polygon' | 'free'; points: [number, number][] } }[]; groups: { a: string; b: string } } | null;

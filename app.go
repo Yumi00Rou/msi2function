@@ -372,8 +372,15 @@ func (a *App) importData(projectID, path, mzPath string) (*project.Project, erro
 				}
 			}
 		}
-		p.Data = &project.Data{Format: src.Format, Files: rel, Bytes: src.Bytes, MzFile: mzRel}
+		p.Data = &project.Data{Format: src.Format, Files: rel, Bytes: src.Bytes, MzFile: mzRel, Polarity: src.Polarity}
 		project.MarkStale(p, "s1", true)
+		// Ion mode follows the file when it declares one; step 04 can still override it.
+		if src.Polarity != "" {
+			if p.Params.S4 == nil {
+				p.Params.S4 = &project.S4Params{Workers: a.currentSettings().Workers}
+			}
+			p.Params.S4.IonMode = src.Polarity
+		}
 		return nil
 	})
 	if err != nil {

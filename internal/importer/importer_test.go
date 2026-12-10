@@ -132,3 +132,24 @@ func TestValidateLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestImzMLPolarity(t *testing.T) {
+	dir := t.TempDir()
+	for name, c := range map[string]struct{ body, want string }{
+		"neg.imzML":   {`<referenceableParamGroup id="spectrum1"><cvParam cvRef="MS" accession="MS:1000129" name="negative scan" value=""/></referenceableParamGroup>`, "negative"},
+		"pos.imzML":   {`<cvParam cvRef="MS" accession="MS:1000130" name="positive scan" value=""/>`, "positive"},
+		"none.imzML":  {`<cvParam cvRef="MS" accession="MS:1000579" name="MS1 spectrum" value=""/>`, ""},
+		"mixed.imzML": {`accession="MS:1000129" accession="MS:1000130"`, ""},
+	} {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(`<?xml version="1.0"?><mzML>`+c.body+`</mzML>`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := ImzMLPolarity(p); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+	if ImzMLPolarity(filepath.Join(dir, "missing.imzML")) != "" {
+		t.Error("missing file should give no polarity")
+	}
+}

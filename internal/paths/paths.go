@@ -20,6 +20,7 @@ const (
 	EnvToolsSrc   = "MSI2FUNCTION_TOOLS_SRC"  // directory holding the bundled tools/ tree
 	EnvDataRoot   = "MSI2FUNCTION_DATA_ROOT"  // overrides settings.json for one launch
 	EnvSettings   = "MSI2FUNCTION_SETTINGS"   // overrides the settings.json location
+	EnvDemoData   = "MSI2FUNCTION_DEMO_DATA"  // overrides the test data folder (demo_data)
 )
 
 // DefaultDataRoot is ~/MSI2Function on macOS/Linux and C:\MSI2Function on Windows.
@@ -127,6 +128,26 @@ func BundledToolsDir() string {
 		}
 	}
 	return p
+}
+
+// DefaultDemoDataDir is the bundled test data folder (demo_data): next to the
+// bundled tools (Contents/Resources/demo_data, or beside the .exe), or the
+// repository's demo_data when running from a checkout (wails dev, go test).
+// settings.json "demo_data_dir" overrides it.
+func DefaultDemoDataDir() string {
+	if p := os.Getenv(EnvDemoData); p != "" {
+		return p
+	}
+	cands := []string{filepath.Join(resourcesDir(), "demo_data")}
+	if wd, err := os.Getwd(); err == nil {
+		cands = append(cands, filepath.Join(wd, "demo_data"))
+	}
+	for _, p := range cands {
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			return p
+		}
+	}
+	return cands[0]
 }
 
 // Absolute paths of system tools: PATH is minimal when started from Finder.

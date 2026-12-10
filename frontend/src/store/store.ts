@@ -504,7 +504,7 @@ export class AppStore {
     }
   }
   // ---------------------------------------------------------------- tools
-  /** Loads tools/demo kidney_neg (read in place) and keeps its presets for the tools. */
+  /** Loads demo_data_tools (read in place) and keeps its presets for the tools. */
   async toolsLoadDemo() {
     let demo: ToolsDemoInfo;
     try {

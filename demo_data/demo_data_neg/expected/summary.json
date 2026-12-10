@@ -1,0 +1,74 @@
+{
+  "demo": "demo_data_neg",
+  "ion_mode": "negative",
+  "steps": {
+    "s1": {
+      "status": null,
+      "counts": {},
+      "rows": {},
+      "exit": 0
+    },
+    "s2": {
+      "status": null,
+      "counts": {
+        "regions": 3
+      },
+      "rows": {
+        "regions.tsv": 3
+      },
+      "exit": 0
+    },
+    "s3": {
+      "status": null,
+      "counts": {
+        "de_features": 72,
+        "n_tiles": 8
+      },
+      "rows": {
+        "de_features.tsv": 88
+      },
+      "exit": 0
+    },
+    "s4": {
+      "status": null,
+      "counts": {
+        "pseudo_ms2_pairs": 667,
+        "spectral_hits": 0
+      },
+      "rows": {
+        "pseudo_ms2_pairs.tsv": 667,
+        "spectral_hits.tsv": 0
+      },
+      "exit": 0
+    },
+    "s5": {
+      "status": null,
+      "counts": {
+        "mfc_kept": 177,
+        "mfc_excluded": 7
+      },
+      "rows": {
+        "mfc_candidates.tsv": 184
+      },
+      "exit": 0,
+      "planted_found": {
+        "found": 72,
+        "planted": 72
+      }
+    },
+    "s6": {
+      "status": null,
+      "counts": {
+        "selected_k": 7,
+        "modules": 7
+      },
+      "rows": {
+        "k_selection.tsv": 7,
+        "modules.tsv": 72,
+        "representatives.tsv": 35,
+        "neighbors.tsv": 875
+      },
+      "exit": 0
+    }
+  }
+}

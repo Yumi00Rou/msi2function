@@ -8,7 +8,7 @@
 在一台 Apple 芯片 Mac 上，从零开始：
 
 1. 装好 App，并装好分析环境（R + Cardinal + msidataset）和参考资源包；
-2. 用负离子示例数据跑完第 01–06 步：内置示例和手动导入的 CSV 各跑一次；
+2. 用 `demo_data` 里的测试数据跑完第 01–06 步：负离子和正离子各跑一次；
 3. 第 06 步得到约 7 个模块，其中有一个**有机酸模块大多在 medulla 更高**，一个**脂质模块大多在 cortex 更高**。
 
 需要用户配合的只有三件事：Hugging Face token（下载 DMG 和参考资源包），或者 GitHub 登录加上参考资源包文件；以及在系统弹出的对话框里点按钮（安装 Xcode 命令行工具、选择文件）。界面操作可以用 computer use；文件选择框可以按 ⌘⇧G 输入路径。
@@ -83,7 +83,7 @@ mkdir -p tools/msidataset/locks && /tmp/mm env export -p /tmp/m2f-env --explicit
 ~/go/bin/wails build -platform darwin/arm64 -clean
 APP=build/bin/MSI2Function.app; RES=$APP/Contents/Resources
 mkdir -p $RES/bin $RES/tools && cp /tmp/mm $RES/bin/micromamba
-rsync -a --exclude example_full tools/msidataset $RES/tools/
+rsync -a tools/msidataset tools/shiny $RES/tools/ && rsync -a --exclude scripts demo_data $RES/
 codesign --force --deep --sign - $APP
 rm -rf /Applications/MSI2Function.app && cp -R $APP /Applications/
 ```
@@ -159,29 +159,21 @@ cat ~/MSI2Function/reference/installed.json   # version 2026.12.1，root 指向 
 
 ## 7. 跑示例数据
 
-### 7A. 内置示例（最快）
+测试数据在 App 里：`/Applications/MSI2Function.app/Contents/Resources/demo_data/`（说明见其中的 README.md）。负离子用 `demo_data_neg`，正离子用 `demo_data_pos`。
 
-主页 →「载入示例数据」→ 自动进入「流程」页，区域和离子模式都已填好 → 点「全部运行」。
+1. 主页 →「新建项目」→ 只填名字（位置用默认）→ 创建。新项目是空的。
+2. 第 01 步「添加数据…」→ 选 `demo_data_neg/kidney_neg.imzML`（文件会复制进项目，原文件不变）。
+3. 「导入区域标注…」→ 选同一文件夹的 `labels.tsv`。导入后会**自动选好**：参照 cortex、比较 medulla、排除 VESSEL。
+4. 第 04 步的离子模式已按文件自动设为负离子（下方有「已按数据文件自动设为…」的提示），不用改。
+5. 点「全部运行」。全部完成约 4–8 分钟；日志：`tail -f ~/MSI2Function/projects/<id>/runs/<run-id>/run.log`。
+6. 正离子用 `demo_data_pos/kidney_pos.imzML` 再做一遍，离子模式应自动变成正离子。
 
-- 第 01 步的数据卡片应显示文件列表，**不应**停在「正在复制到项目… 100%」。
-- 全部完成约 5–10 分钟。看日志：`ls -t ~/MSI2Function/projects/*/runs/ | head`，再 `tail -f ~/MSI2Function/projects/<id>/runs/<run-id>/run.log`。
-
-### 7B. 手动导入 CSV（测导入路径）
-
-2026-12-09 起示例数据在 `tools/demo/workflow/`（imzML + ibd，见 `tools/demo/README.md`），也可以在「新建项目」里选「示例（负离子）」直接带入。下面手动导入 CSV 的步骤用 `test_data_mac/` 里的副本。
-
-1. 主页 →「新建项目」→ 名字随意 → 创建。**应直接进入「流程」页，不崩溃**（之前崩溃的提示是 *Right side of assignment cannot be destructured*）。
-2. 第 01 步「添加数据…」→ 选 `pixels.csv` → 第二个对话框选 `mz.tsv`。
-3. 第 02 步「导入区域标注…」→ 选 `labels.tsv`。导入后会**自动选好**：参照 cortex、比较 medulla、排除 VESSEL（右侧参数面板可改）。
-4. 第 04 步的离子模式默认就是负离子，不用改。
-5. 点「全部运行」。
-
-### 预期结果（两条路径都一样）
+### 预期结果（负离子；正离子见 demo_data/README.md）
 
 | 步骤 | 看什么 |
 |---|---|
-| 01 | 5311 个像素、88 个特征；图表页有 TIC 图和离子图 |
-| 02 | 区域图：cortex 3072、medulla 2134、VESSEL 105 |
+| 01 | 88 个特征；像素数见 demo_data/README.md；图表页有 TIC 图和离子图 |
+| 02 | 区域图：cortex、medulla、VESSEL 三个区域 |
 | 03 | 约 72 个差异特征，cortex 和 medulla 各约 36 个，火山图两侧都有点 |
 | 04 | 点 `spectral_hits.tsv` 正常显示表格（或「没有数据」），**不白屏** |
 | 06 | 约 7 个模块；能找到「有机酸，多数在 medulla 更高」和「脂质，多数在 cortex 更高」两类模块 |
@@ -216,7 +208,7 @@ cat ~/MSI2Function/reference/installed.json   # version 2026.12.1，root 指向 
 
 ```bash
 MM=/Applications/MSI2Function.app/Contents/Resources/bin/micromamba
-T=~/MSI2Function/tools/msidataset; D=/Applications/MSI2Function.app/Contents/Resources/tools/demo/workflow/kidney_neg
+T=~/MSI2Function/tools/msidataset; D=/Applications/MSI2Function.app/Contents/Resources/demo_data/demo_data_neg
 REFROOT=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/MSI2Function/reference/installed.json")))["root"])')
 W=/tmp/m2f-smoke; rm -rf $W; mkdir -p $W
 cat > $W/config.json <<EOF
@@ -238,7 +230,7 @@ echo "exit $?"; cat $W/out/manifest.json | head -c 600
 
 ## 10. 报告
 
-在仓库或 `test_data_mac/` 里新建 `problem_<日期>.txt`，写：
+在仓库里新建 `problem_<日期>.txt`，写：
 
 1. 机器：芯片、macOS 版本，Xcode 命令行工具是否预装；
 2. DMG 来源：构建编号和 sha；

@@ -4,6 +4,7 @@ import { S6_K_RANGE, type Project, type StepId } from '../../api/types';
 import { store } from '../../store/store';
 import { useApp } from '../../store/useStore';
 import { Seg, fmtBytes } from '../../components/ui';
+import { fmt } from '../../i18n';
 
 const ADDUCTS = { negative: '[M−H]⁻、[M+Cl]⁻', positive: '[M+H]⁺、[M+Na]⁺、[M+K]⁺' };
 
@@ -114,6 +115,11 @@ export function ParamFields({ p, step, readOnly }: { p: Project; step: StepId; r
               onChange={(v) => void store.saveS4({ ...p.params.s4, ionMode: v })}
             />
             <Val>{t('adducts')}：{ADDUCTS[ion]}</Val>
+            {p.data?.polarity && (
+              <span className="mut" style={{ fontSize: 12.5 }}>
+                {fmt(t(p.data.polarity === ion ? 'ionDetected' : 'ionOverridden'), { m: p.data.polarity === 'positive' ? t('posMode') : t('negMode') })}
+              </span>
+            )}
           </Field>
           <Field label={t('workers')} hint={t('workersHint')}>
             <NumberField label={t('workers')} value={p.params.s4.workers} min={1} max={64} disabled={locked} onCommit={(v) => void store.saveS4({ ...p.params.s4, workers: v })} />

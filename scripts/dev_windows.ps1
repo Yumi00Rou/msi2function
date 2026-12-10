@@ -4,10 +4,11 @@
 #   .\scripts\dev_windows.ps1 -Mode dev     # wails dev (window + http://localhost:34115 in a browser)
 #   .\scripts\dev_windows.ps1 -Mode build   # wails build -> build\bin\MSI2Function.exe
 #   .\scripts\dev_windows.ps1 -Mode run     # start the built exe with the dev environment
-#
+#   .\scripts\dev_windows.ps1 -Mode smoke   # smoke test: demo_data_neg and _pos through steps 01-06 vs expected
 # Adjust the four paths below for another machine.
-# Test data: create an empty project and add an .imzML from the demo data folder; Tools -> Load demo.
-param([ValidateSet('dev', 'build', 'run')][string]$Mode = 'dev')
+# Test data: demo_data\ (see its README). Create an empty project and add an .imzML from
+# demo_data_neg or demo_data_pos; Tools -> Load demo reads demo_data_tools.
+param([ValidateSet('dev', 'build', 'run', 'smoke')][string]$Mode = 'dev', [string]$Sets = 'neg,pos')
 
 $Repo     = Split-Path -Parent $PSScriptRoot
 $DevRoot  = 'D:\MSI2Function_dev'
@@ -35,6 +36,8 @@ Set-Location $Repo
 switch ($Mode) {
     'dev'   { wails dev }
     'build' { wails build -platform windows/amd64 -clean }
+    # TestDemoSmoke (demo_test.go): a failure names the data set and the step
+    'smoke' { $env:DEMO_SMOKE = $Sets; go test -run TestDemoSmoke -v -count=1 -timeout 60m .; exit $LASTEXITCODE }
     # newest build\bin\MSI2Function*.exe (a running copy cannot be overwritten, so a new build may get another name)
     'run'   { & (Get-ChildItem (Join-Path $Repo 'build\bin\MSI2Function*.exe') | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName }
 }

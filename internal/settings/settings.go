@@ -27,6 +27,9 @@ type Settings struct {
 	// https:// URL of msidataset-reference-<ver>.tar.gz or a local file path.
 	// TODO: fill DefaultReferenceSource once the pack is published (guide §7.5).
 	ReferenceSource string `json:"referenceSource"`
+	// DemoDataDir is the test data folder (demo_data_neg / _pos / _tools). Empty means
+	// paths.DefaultDemoDataDir(): the bundled copy, or the repository's in development.
+	DemoDataDir string `json:"demo_data_dir,omitempty"`
 }
 
 // DefaultReferenceSource is the private Hugging Face dataset repo

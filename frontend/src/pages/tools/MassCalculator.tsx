@@ -87,7 +87,7 @@ export function MassCalculator({ lang, demo, onLoadDemo, loadDemoLabel }: { lang
   const [cand, setCand] = useState('');
   const [thText, setThText] = useState('');
   const [copied, setCopied] = useState(false);
-  // Demo (tools/demo/tools/mass_examples.json): an example formula and an observed m/z for it.
+  // Demo (demo_data_tools/mass_examples.json): an example formula and an observed m/z for it.
   useEffect(() => {
     if (!demo) return;
     setFormula(demo.formula);

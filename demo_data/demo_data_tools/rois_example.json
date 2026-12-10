@@ -1,0 +1,58 @@
+{
+  "dataset": "kidney_tools",
+  "grid": {
+    "width": 57,
+    "height": 41,
+    "xmin": 3,
+    "ymin": 3,
+    "note": "points are grid coordinates: x - xmin, y - ymin; pixel (i, j) covers [i, i+1) x [j, j+1)"
+  },
+  "rois": [
+    {
+      "id": "demo-cortex",
+      "name": "Cortex",
+      "color": "#E69F00",
+      "shape": {
+        "kind": "rect",
+        "points": [
+          [1, 16],
+          [8, 16],
+          [8, 23],
+          [1, 23]
+        ]
+      }
+    },
+    {
+      "id": "demo-medulla",
+      "name": "Medulla",
+      "color": "#56B4E9",
+      "shape": {
+        "kind": "rect",
+        "points": [
+          [29, 16],
+          [36, 16],
+          [36, 23],
+          [29, 23]
+        ]
+      }
+    },
+    {
+      "id": "demo-vessel",
+      "name": "Vessel",
+      "color": "#009E73",
+      "shape": {
+        "kind": "rect",
+        "points": [
+          [19, 12],
+          [21, 12],
+          [21, 14],
+          [19, 14]
+        ]
+      }
+    }
+  ],
+  "groups": {
+    "a": "Cortex",
+    "b": "Medulla"
+  }
+}

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"msi2function/internal/paths"
 	"msi2function/internal/project"
 	"msi2function/internal/settings"
 )
@@ -44,7 +43,7 @@ func TestCheckCSVPair(t *testing.T) {
 	}
 }
 
-// expected/<demo>/summary.json (written by tools/demo/scripts/run_demo_pipeline.py).
+// demo_data/<folder>/expected/summary.json (written by demo_data/scripts/run_demo_pipeline.py).
 type demoSummary struct {
 	Steps map[string]struct {
 		Counts       map[string]float64            `json:"counts"`
@@ -52,23 +51,36 @@ type demoSummary struct {
 	} `json:"steps"`
 }
 
-// demoSets: the workflow demos and the ion mode the user picks for them.
-var demoSets = map[string]struct{ name, ionMode string }{
-	"neg": {"kidney_neg", "negative"},
-	"pos": {"kidney_pos", "positive"},
+// demoSets: the Workflow test data folders, their imzML and the ion mode the
+// import must detect from the file.
+var demoSets = map[string]struct{ folder, stem, ionMode string }{
+	"neg": {"demo_data_neg", "kidney_neg", "negative"},
+	"pos": {"demo_data_pos", "kidney_pos", "positive"},
 }
 
 // TestDemoSmoke sets up an empty project the way a user tests by hand (add the
-// .imzML, import labels.tsv, cortex vs medulla without VESSEL, ion mode), runs steps 01-06 through the real runner and compares each step's manifest
-// with tools/demo/expected/<demo>/summary.json.
+// .imzML, import labels.tsv, cortex vs medulla without VESSEL; the ion mode comes
+// from the file), runs steps 01-06 through the real runner and compares each
+// step's manifest with demo_data/<folder>/expected/summary.json. A mismatch names the step.
 //
-//	DEMO_SMOKE=neg (or pos) plus the dev-build variables MSI2FUNCTION_RSCRIPT,
+//	DEMO_SMOKE=neg,pos (or one of them) plus the dev-build variables MSI2FUNCTION_RSCRIPT,
 //	MSI2FUNCTION_R_LIBS, MSI2FUNCTION_RUN_STAGE and MSI2FUNCTION_REF_ROOT (a real reference pack).
+//	scriptsdemo_smoke.ps1 sets them all on the development PC.
 func TestDemoSmoke(t *testing.T) {
-	kind := os.Getenv("DEMO_SMOKE")
-	if kind == "" || os.Getenv("MSI2FUNCTION_RSCRIPT") == "" {
-		t.Skip("set DEMO_SMOKE=neg|pos and the MSI2FUNCTION_* dev variables")
+	kinds := os.Getenv("DEMO_SMOKE")
+	if kinds == "" || os.Getenv("MSI2FUNCTION_RSCRIPT") == "" {
+		t.Skip("set DEMO_SMOKE=neg,pos and the MSI2FUNCTION_* dev variables")
 	}
+	for _, kind := range strings.Split(kinds, ",") {
+		kind := strings.TrimSpace(kind)
+		if _, ok := demoSets[kind]; !ok {
+			t.Fatalf("DEMO_SMOKE: unknown data set %q (neg, pos)", kind)
+		}
+		t.Run(kind, func(t *testing.T) { demoSmoke(t, kind) })
+	}
+}
+
+func demoSmoke(t *testing.T, kind string) {
 	set := demoSets[kind]
 	root := t.TempDir()
 	a := &App{imports: map[string]context.CancelFunc{}}
@@ -78,8 +90,8 @@ func TestDemoSmoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(demoRoot(), "workflow", set.name)
-	if _, err := a.importData(p.ID, filepath.Join(dir, set.name+".imzML"), ""); err != nil {
+	dir := filepath.Join(a.demoDir(), set.folder)
+	if _, err := a.importData(p.ID, filepath.Join(dir, set.stem+".imzML"), ""); err != nil {
 		t.Fatal(err)
 	}
 	if p, err = a.store.Get(p.ID); err != nil {
@@ -89,19 +101,15 @@ func TestDemoSmoke(t *testing.T) {
 		t.Fatal(err)
 	}
 	s2, _ := json.Marshal(map[string]any{"reference": "cortex", "comparison": "medulla", "exclude": []string{"VESSEL"}})
-	s4, _ := json.Marshal(map[string]any{"ionMode": set.ionMode, "workers": a.currentSettings().Workers})
 	p, err = a.store.Update(p.ID, func(q *project.Project) error {
-		if _, err := project.ApplyParams(q, "s2", s2); err != nil {
-			return err
-		}
-		_, err := project.ApplyParams(q, "s4", s4)
+		_, err := project.ApplyParams(q, "s2", s2)
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p.Data == nil || p.Labels == nil || p.Params.S2.Reference != "cortex" || p.Params.S4.IonMode != set.ionMode {
-		t.Fatalf("demo project not prefilled: %+v", p)
+		t.Fatalf("project not set up (ion mode from the file: %q, want %q): %+v", p.Params.S4.IonMode, set.ionMode, p)
 	}
 	if _, err := a.RunSteps(p.ID, []string{"s1", "s2", "s3", "s4", "s5", "s6"}); err != nil {
 		t.Fatal(err)
@@ -116,7 +124,7 @@ func TestDemoSmoke(t *testing.T) {
 	t.Logf("steps 01-06 took %v", time.Since(start).Round(time.Second))
 
 	var want demoSummary
-	b, err := os.ReadFile(filepath.Join(paths.BundledToolsDir(), "demo", "expected", set.name, "summary.json"))
+	b, err := os.ReadFile(filepath.Join(dir, "expected", "summary.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +166,7 @@ func TestDemoSmoke(t *testing.T) {
 			}
 		}
 		if step == "s5" && want.Steps[step].PlantedFound != nil {
-			found, planted := plantedFound(t, filepath.Join(demoRoot(), "workflow", set.name, "compounds.tsv"),
+			found, planted := plantedFound(t, filepath.Join(dir, "compounds.tsv"),
 				filepath.Join(a.layout.Run(p.ID, st.LastRun), "outputs", "mfc_candidates.tsv"))
 			if found < want.Steps[step].PlantedFound.Found-2 {
 				t.Errorf("planted compounds among candidates: %d of %d, expected about %d", found, planted, want.Steps[step].PlantedFound.Found)

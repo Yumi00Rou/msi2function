@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -14,10 +13,15 @@ import (
 	"msi2function/internal/paths"
 )
 
-// Demo data ships read-only in the bundled tools tree (tools/demo, see its
-// README). Projects never point at it: the user adds an .imzML from it like any
-// other data, and the import copies the files into the project.
-func demoRoot() string { return filepath.Join(paths.BundledToolsDir(), "demo") }
+// Test data (demo_data, see its README) is read-only. Projects never point at
+// it: the user adds an .imzML from it like any other data, and the import
+// copies the files into the project. The Tools page reads demo_data_tools in place.
+func (a *App) demoDir() string {
+	if d := a.currentSettings().DemoDataDir; d != "" {
+		return d
+	}
+	return paths.DefaultDemoDataDir()
+}
 
 // csvFeatureColumns counts the intensity columns of a pixel CSV (x, y, TIC, then one per m/z).
 func csvFeatureColumns(path string) (int, error) {

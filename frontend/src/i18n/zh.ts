@@ -52,7 +52,7 @@ const zh: Dict = {
   refRegion: '参照区', cmpRegion: '对比区', exclRegions: '不参与', none_: '无', pick: '请选择…',
   compare: '对比', compareHint: '在第 02 步设置。倍数变化为对比区 / 参照区。', deRule: '差异特征',
   tileHint: '按 20 × 20 像素配对分块，每块里两个区域都要至少 30 个像素。',
-  ionMode: '离子模式', negMode: '负离子', posMode: '正离子', adducts: '加成离子', ionInherit: '沿用第 04 步的设置。',
+  ionMode: '离子模式', negMode: '负离子', posMode: '正离子', adducts: '加成离子', ionDetected: '已按数据文件自动设为{m}，可以手动更改。', ionOverridden: '数据文件标注为{m}，已手动改为其他模式。', ionInherit: '沿用第 04 步的设置。',
   posHint: '使用参考资源包里的正离子谱库。正离子结果尚未验证。', negHint: '参考资源中的负离子谱库。',
   posMissing: '已安装的参考资源包里没有正离子资源。', workers: '匹配并行数', workersHint: '同时进行谱库匹配的进程数，结果不变。',
   kRange: '聚类数 k', kFixed: 'k：{a}–{b}（固定）', kHint: 'select_k() 固定测试 k = 2..8，不可调整。', pathways: '通路文件', bundled: '来自参考资源包',

@@ -97,6 +97,6 @@ python3 pack_msidataset_reference.py --lock reference_lock_v0.2.1.yaml --search 
 | SHA-256 | `4ee6a020485599876c0e278f9bddb45038f95a1651be52f301207f9eef8dc566` |
 | 本机 | `D:\MSI2Function_dev\reference\2026.12.1\`，22/22 校验通过；开发版启动脚本优先用它 |
 
-验证（模拟数据，`tools/msidataset/example_full/make_example_full.R <参考资源根> positive`）：12 个阶段全部跑完，k = 6；候选代谢物的加合物为 [M+Na]⁺ 122、[M+K]⁺ 73、[M+H]⁺ 72（负离子同样数据为 [M+Cl]⁻ 104、[M−H]⁻ 72）。在界面里第 04 步可选正离子，全部运行 6/6 完成。
+验证（模拟数据，`tools/msidataset/example_full/make_example_full.R <参考资源根> positive`，该脚本 2026-12-10 已删除，现用 `demo_data/scripts/generate_demo_data.R`）：12 个阶段全部跑完，k = 6；候选代谢物的加合物为 [M+Na]⁺ 122、[M+K]⁺ 73、[M+H]⁺ 72（负离子同样数据为 [M+Cl]⁻ 104、[M−H]⁻ 72）。在界面里第 04 步可选正离子，全部运行 6/6 完成。
 
 **仍是待办**：正离子结果只在模拟数据上跑通，还没有用真实正离子 imzML 验证，需要算法负责人确认（开发指南 M0）。

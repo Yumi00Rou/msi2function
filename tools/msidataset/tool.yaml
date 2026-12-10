@@ -44,4 +44,3 @@ vendor:
     sha256: d4474ae9cb9c8f2056ed8da165b7c3611ceece0e4d35ed0d8957788714680ec3
 
 needs_reference_for: [s4, s5, s6]   # tool id ref, MSIDATASET_REFERENCE_ROOT
-example: example/example_config.json

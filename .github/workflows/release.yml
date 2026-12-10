@@ -72,8 +72,11 @@ jobs:
           if [ -n "$MICROMAMBA_SHA256_X64" ];   then echo "$MICROMAMBA_SHA256_X64  mm-x64"     | shasum -a 256 -c -; fi
           lipo -create mm-arm64 mm-x64 -output "$RES/bin/micromamba"
           chmod +x "$RES/bin/micromamba"
-          # run_stage.R, locks/, vendor/*.tar.gz, example/ -> copied to <data root>/tools on install
+          # run_stage.R, locks/, vendor/*.tar.gz -> copied to <data root>/tools on install;
+          # shiny/ and the read-only test data (demo_data) stay in Resources
           cp -R tools/msidataset "$RES/tools/msidataset"
+          cp -R tools/shiny "$RES/tools/shiny"
+          rsync -a --exclude scripts demo_data "$RES/"
 
       - name: Import signing certificate
         env:

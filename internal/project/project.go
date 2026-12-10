@@ -77,6 +77,9 @@ type Data struct {
 	// (MzFile) or the values themselves (Mz).
 	MzFile string    `json:"mzFile,omitempty"`
 	Mz     []float64 `json:"mz,omitempty"`
+	// Polarity read from the imzML ("negative" / "positive"; "" if not declared).
+	// The import sets step 04's ion mode from it; the user can still change it.
+	Polarity string `json:"polarity,omitempty"`
 }
 
 // Region is one label with its pixel count.

@@ -1,0 +1,37 @@
+mz	HMDB_ID	name	super_class	adduct
+503.2875	HMDB0013021	Neuromedin N (1-4)	Lipids and lipid-like molecules	[M-H]-
+275.1369	HMDB0013130	Glutarylcarnitine	Lipids and lipid-like molecules	[M-H]-
+662.513	HMDB0029206	LysoPC(28:0/0:0)	Lipids and lipid-like molecules	[M-H]-
+242.2238	HMDB0029568	N5-Hexanoylspermidine	Lipids and lipid-like molecules	[M-H]-
+689.3436	HMDB0116536	PGP(i-12:0/i-12:0)	Lipids and lipid-like molecules	[M-H]-
+508.328	HMDB0242443	Cholylthreonine	Lipids and lipid-like molecules	[M-H]-
+477.3949	HMDB0245691	25(R)-Hydroxyprotopanaxadiol	Lipids and lipid-like molecules	[M-H]-
+537.4313	HMDB0251957	Estradiol 17-O-Octadecanoate	Lipids and lipid-like molecules	[M-H]-
+632.5987	HMDB0255029	N-(Tricosanoyl)-4E,14Z-sphingadienine	Lipids and lipid-like molecules	[M-H]-
+752.0528	HMDB0304208	5',5'''-diadenosine triphosphate	Lipids and lipid-like molecules	[M-H]-
+228.1718	HMDB0041947	N1,N8-Diacetylspermidine	Organic acids and derivatives	[M-H]-
+598.2519	HMDB0059793	Gluten exorphin A5	Organic acids and derivatives	[M-H]-
+201.9757	HMDB0245962	3-Oxalomalate	Organic acids and derivatives	[M-H]-
+681.3114	HMDB0247954	L-Prolinamide,D-tyrosyl-L-arginylglycyl-4-nitro-L-phenylalanyl-	Organic acids and derivatives	[M-H]-
+464.2013	HMDB0252709	N-4-[2(R)-Amino-3-mercaptopropyl]amino-2-naphthylbenzoyl-(L)-leucine, TFA	Organic acids and derivatives	[M-H]-
+183.9265	HMDB0253517	iodoacetamide	Organic acids and derivatives	[M-H]-
+588.3151	HMDB0253826	(2E,4E)-N-[2-[[(2R,3R,4R,5R,6S)-2-(1,2-Dihydroxyethyl)-4,5-dihydroxy-6-(7H-purin-6-ylamino)oxan-3-yl]amino]-2-oxoethyl]tetradeca-2,4-dienamide	Organic acids and derivatives	[M-H]-
+706.4219	HMDB0255462	Narlaprevir	Organic acids and derivatives	[M-H]-
+726.325	HMDB0255464	Nartograstim	Organic acids and derivatives	[M-H]-
+200.0193	HMDB0304214	5-hydroxy-2-oxo-4-ureido-2,5-dihydro-1H imidazole-5-carboxylate	Organic acids and derivatives	[M-H]-
+384.3272	HMDB0033637	Fistulosin	Organoheterocyclic compounds	[M-H]-
+213.9944	HMDB0060712	2-Amino-5,6-dichloro-3,4,-dihydroquinazoline	Organoheterocyclic compounds	[M-H]-
+472.2103	HMDB0060809	CD 1790	Organoheterocyclic compounds	[M-H]-
+200.0039	HMDB0247292	7,8-Dichloro-1,2,3,4-tetrahydroisoquinoline	Organoheterocyclic compounds	[M-H]-
+647.1694	HMDB0247569	N-Desalkyl-itraconazole	Organoheterocyclic compounds	[M-H]-
+366.1823	HMDB0248788	{4-[4-(6-Carbamoyl-3,5-dimethylpyrazin-2-yl)phenyl]cyclohexyl}acetic acid	Organoheterocyclic compounds	[M-H]-
+394.1076	HMDB0249514	Guanidine, N-(4-chlorophenyl)-N'-cyano-N''-(6-cyano-3,4-dihydro-3-hydroxy-2,2-dimethyl-2H-1-benzopyran-4-yl)-, trans-	Organoheterocyclic compounds	[M-H]-
+485.1252	HMDB0255960	Olradipine	Organoheterocyclic compounds	[M-H]-
+578.9354	HMDB0256312	Perfluoro-15-crown-5	Organoheterocyclic compounds	[M-H]-
+524.1827	HMDB0260343	9-Hydroxy-9-methoxycarbonyl-8-methyl-14-n-propoxy-2,3,9,10-tetrahydro-8,11-epoxy-1H,8H,11H-2,7b,11a-triazadibenzo(a,g)cycloocta(cde)trinden-1-one	Organoheterocyclic compounds	[M-H]-
+684.9241		noise		
+553.6872		noise		
+584.7366		noise		
+354.7957		noise		
+668.729		noise		
+613.6485		noise		
