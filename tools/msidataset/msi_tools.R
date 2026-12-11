@@ -8,11 +8,35 @@
 # Reads an imzML (+ .ibd) in place, builds a sorted (m/z, intensity, pixel) index
 # for fast ion images, and an aligned peak matrix (Cardinal peakAlign / peakProcess)
 # that the other tools share. The peak matrix is cached as .rds in cache_dir.
+# A pixel CSV (no header: x, y, TIC, one intensity column per m/z; as read by
+# msidataset::read_msi_data) needs mz: the m/z list file or the values; its
+# columns are the peak matrix as they are.
 mt_load <- function(path, cache_dir = NULL, tolerance_ppm = 10, freq_min = 0.01,
-                    progress = function(fraction, stage) invisible(NULL), workers = 4L) {
+                    progress = function(fraction, stage) invisible(NULL), workers = 4L, mz = NULL) {
   suppressPackageStartupMessages(library(Cardinal))
   setCardinalVerbose(FALSE)
   progress(0.02, "read")
+  if (grepl("\\.csv$", path, ignore.case = TRUE)) {
+    raw <- data.table::fread(path, header = FALSE, data.table = FALSE, showProgress = FALSE)
+    if (ncol(raw) < 4L) stop("The pixel CSV needs x, y, TIC and at least one intensity column.")
+    if (is.character(mz) && length(mz) == 1L) {
+      mz_tab <- data.table::fread(mz, data.table = FALSE)
+      mz <- if ("mz" %in% names(mz_tab)) mz_tab$mz else mz_tab[[ncol(mz_tab)]]
+    }
+    mz <- as.numeric(unlist(mz))
+    M <- unname(t(as.matrix(raw[, -(1:3), drop = FALSE]))); storage.mode(M) <- "double"
+    if (length(mz) != nrow(M)) stop("The m/z list does not match the intensity columns of the pixel CSV.")
+    co <- data.frame(x = as.integer(raw[[1]]), y = as.integer(raw[[2]]))
+    xmin <- min(co$x); ymin <- min(co$y)
+    width <- as.integer(max(co$x) - xmin + 1); height <- as.integer(max(co$y) - ymin + 1)
+    cell <- as.integer((co$y - ymin) * width + (co$x - xmin))
+    if (anyDuplicated(cell)) stop("Several pixels share the same x, y position.")
+    progress(1, "done")
+    return(list(path = path, width = width, height = height, cell = cell, xmin = xmin, ymin = ymin,
+                index = list(feature_mz = mz, spectra = M), tic = as.numeric(raw[[3]]),
+                rms = sqrt(as.numeric(colMeans(M^2))), peaks = list(mz = mz, M = M),
+                ion_mode = "unknown", pixel_size = NA_real_, mz_range = range(mz), centroided = TRUE))
+  }
   x <- readMSIData(path)
   co <- as.data.frame(coord(x))
   if ("z" %in% names(co) && length(unique(co$z)) > 1) stop("3-D imzML files (several z planes) are not supported.")

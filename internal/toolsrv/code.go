@@ -141,6 +141,12 @@ func asSlice(v any) []any {
 // Code returns the stand-alone R script for one tool run: the functions it uses,
 // copied from msi_tools.R, then the load and the call with the run's parameters.
 func Code(toolsR, dataset, cmd string, params json.RawMessage) (string, error) {
+	return CodeWith(toolsR, dataset, nil, cmd, params)
+}
+
+// CodeWith is Code for a dataset loaded with extra parameters (LoadWith):
+// mz (an m/z list file or the values) goes to mt_load() for a pixel CSV.
+func CodeWith(toolsR, dataset string, extra map[string]any, cmd string, params json.RawMessage) (string, error) {
 	deps, ok := codeDeps[cmd]
 	if !ok {
 		return "", fmt.Errorf("unknown tool %s", cmd)
@@ -170,7 +176,18 @@ func Code(toolsR, dataset, cmd string, params json.RawMessage) (string, error) {
 		b.WriteString(blk)
 		b.WriteString("\n\n")
 	}
-	fmt.Fprintf(&b, "ds <- mt_load(%s)\n", strconv.Quote(filepath.ToSlash(dataset)))
+	load := strconv.Quote(filepath.ToSlash(dataset))
+	switch mz := extra["mz"].(type) {
+	case string:
+		load += ", mz = " + strconv.Quote(filepath.ToSlash(mz))
+	case []float64:
+		parts := make([]string, len(mz))
+		for i, x := range mz {
+			parts[i] = strconv.FormatFloat(x, 'f', -1, 64)
+		}
+		load += ", mz = c(" + strings.Join(parts, ", ") + ")"
+	}
+	fmt.Fprintf(&b, "ds <- mt_load(%s)\n", load)
 	args := []string{}
 	for _, a := range codeArgs[cmd] {
 		if v, ok := p[a]; ok {

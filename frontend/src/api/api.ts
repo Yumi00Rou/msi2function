@@ -61,7 +61,10 @@ function normProject<T>(v: T): T {
   const s4 = (params.s4 ?? {}) as Record<string, unknown>;
   p.params = {
     ...params,
-    s2: { reference: s2.reference ?? '', comparison: s2.comparison ?? '', exclude: s2.exclude ?? [] },
+    s2: {
+      reference: s2.reference ?? '', comparison: s2.comparison ?? '', exclude: s2.exclude ?? [],
+      method: s2.method ?? ((p.labels as { method?: string } | null)?.method ?? (p.labels ? 'import' : 'segmentation')),
+    },
     s4: { ionMode: s4.ionMode ?? 'negative', workers: s4.workers ?? 4 },
   };
   p.steps ??= {};
@@ -72,6 +75,7 @@ const normResult = <T,>(v: T): T => (Array.isArray(v) ? (v.map(normProject) as T
 
 const METHODS = [
   'ListProjects', 'GetProject', 'CreateProject', 'ToolsDemo', 'RenameProject', 'DeleteProject', 'UndoDeleteProject', 'OpenProjectFolder', 'ChooseFolder', 'StorageInfo', 'StepScript', 'PipelineScript', 'SaveTextFile', 'SaveBinaryFile', 'ToolsChooseData', 'ToolsLoad', 'ToolsCurrent', 'ToolsRun', 'ToolsCancel', 'ToolsLog', 'ToolsCode', 'ToolsLoadROIs', 'ToolsSaveROIs', 'AddData', 'ImportLabels',
+  'RegionsInfo', 'SegmentProject', 'SetRegionEdits', 'ToolsMatchingProjects', 'ToolsSendSegmentation',
   'SaveParams', 'RunSteps', 'StopRun', 'ListTools', 'InstallTool', 'UninstallTool', 'CancelToolJob', 'ChooseReferencePack', 'DiskUsage', 'HFTokenStatus', 'SaveHFToken', 'ShinyList', 'ShinyInstall', 'ShinyStart', 'ShinyStop', 'ShinyLog',
   'ListRuns', 'GetRunLog', 'GetResult', 'GetSettings', 'SaveSettings', 'Env',
 ] as const satisfies readonly (keyof Backend)[];

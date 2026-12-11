@@ -10,8 +10,13 @@ import {
   type HFTokenInfo,
   type EventMap,
   type EventName,
+  type DataGrid,
   type ParamStep,
   type Project,
+  type Region,
+  type RegionEdit,
+  type S2Params,
+  type SegParams,
   type RunRecord,
   type Script,
   type StepId,
@@ -31,6 +36,7 @@ import {
   mockTools,
   unresolvedRegions,
 } from '../mock/data';
+import { CATEGORICAL } from '../pages/tools/plots/colormaps';
 
 type Handler<K extends EventName> = (p: EventMap[K]) => void;
 
@@ -71,6 +77,95 @@ function markStale(p: Project, from: StepId) {
 
 const trash = new Map<string, Project>();
 
+// ---- step 02 regions (mirrors Go internal/regions) -------------------------
+const MOCK_GRID: DataGrid = { width: 57, height: 41, xmin: 3, ymin: 3, pixels: 0 };
+
+/** Tissue mask of the mock grid: an ellipse, like the kidney demo section. */
+function mockMask(): boolean[] {
+  const { width: w, height: h } = MOCK_GRID;
+  return Array.from({ length: w * h }, (_, i) => {
+    const x = (i % w) / (w - 1) - 0.5;
+    const y = Math.floor(i / w) / (h - 1) - 0.5;
+    return (x * x) / 0.25 + (y * y) / 0.23 <= 1;
+  });
+}
+MOCK_GRID.pixels = mockMask().filter(Boolean).length;
+
+/** A plausible segmentation result (same shape as msi_tools.R mt_segment). */
+function mockSegment(params: SegParams) {
+  const { width: w, height: h } = MOCK_GRID;
+  const k = params.k;
+  let seed = params.seed * 9301 + 49297;
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  const mask = mockMask();
+  const classes = mask.map((on, i) => {
+    if (!on) return null;
+    const x = (i % w) / (w - 1) - 0.5;
+    const y = Math.floor(i / w) / (h - 1) - 0.5;
+    const r = Math.sqrt((x * x) / 0.25 + (y * y) / 0.23); // 0 centre … 1 edge
+    const band = Math.min(k - 1, Math.floor(Math.pow(1 - r, 0.8) * k + (rnd() - 0.5) * 0.35));
+    return Math.max(0, band);
+  });
+  const sizes = Array.from({ length: k }, (_, c) => classes.filter((v) => v === c).length);
+  const cells = Array.from({ length: k }, (_, c) => classes.flatMap((v, i) => (v === c ? [i] : [])));
+  const umap = classes.flatMap((v, i) => {
+    if (v == null || i % 2) return [];
+    const a = (v / k) * Math.PI * 2;
+    return [{ x: Math.cos(a) * 6 + (rnd() - 0.5) * 3, y: Math.sin(a) * 6 + (rnd() - 0.5) * 3, c: v, cell: i }];
+  });
+  return { width: w, height: h, pixel_size: 50, method: params.method, k, classes, sizes, n_features: 300, umap, cells };
+}
+
+/** Go regions.ApplyEdits: final regions (merged = place / id / colour of the first member) and raw → final names. */
+function applyEdits(raw: Region[], edits: RegionEdit[]): { regions: Region[]; mapping: Record<string, string> } {
+  let cur = raw.map((r, i) => ({ ...r, labelId: r.labelId ?? i + 1, color: r.color ?? CATEGORICAL[i % CATEGORICAL.length] }));
+  const mapping = Object.fromEntries(raw.map((r) => [r.name, r.name]));
+  edits.forEach((e, n) => {
+    const to = e.to.trim();
+    if (!to) throw err('The region name cannot be empty.', 'mock');
+    if (to.toLowerCase() === 'unassigned') throw err('"unassigned" is reserved for unassigned pixels. Choose another name.', 'mock');
+    for (const f of e.from) if (!cur.some((r) => r.name === f)) throw err(`Edit ${n + 1}: there is no region "${f}".`, 'mock');
+    if (cur.some((r) => r.name === to) && !e.from.includes(to)) throw err(`A region named "${to}" already exists. To combine two regions, use Merge.`, 'mock');
+    if (e.op === 'rename') cur = cur.map((r) => (r.name === e.from[0] ? { ...r, name: to } : r));
+    else {
+      if (e.from.length < 2) throw err('Merge needs at least two regions.', 'mock');
+      const first = cur.find((r) => r.name === e.from[0])!;
+      const merged = { ...first, name: to, pixels: cur.filter((r) => e.from.includes(r.name)).reduce((a, r) => a + r.pixels, 0) };
+      cur = cur.flatMap((r) => (r === first ? [merged] : e.from.includes(r.name) ? [] : [r]));
+    }
+    for (const k of Object.keys(mapping)) if (e.from.includes(mapping[k])) mapping[k] = to;
+  });
+  return { regions: cur, mapping };
+}
+
+/** Go regions.ReconcileS2: carry reference / comparison / exclude over to the new names. */
+function reconcileS2(s2: S2Params, before: Record<string, string>, after: Record<string, string>, final: Region[]): S2Params {
+  const targets: Record<string, Set<string>> = {};
+  for (const [raw, old] of Object.entries(before)) (targets[old] ??= new Set()).add(after[raw]);
+  const exists = new Set(final.map((r) => r.name));
+  const conv = (old: string) => (!old ? '' : targets[old]?.size === 1 ? [...targets[old]][0] : exists.has(old) ? old : '');
+  const reference = conv(s2.reference);
+  let comparison = conv(s2.comparison);
+  if (comparison === reference) comparison = '';
+  const exclude = [...new Set(s2.exclude.map(conv))].filter((n) => n && n !== reference && n !== comparison);
+  return { ...s2, reference, comparison, exclude };
+}
+
+/** New raw regions (import or segmentation): edits start empty, s2 kept when its regions still exist. */
+function setRegions(p: Project, regions: Region[], extra: Partial<NonNullable<Project['labels']>>) {
+  const total = MOCK_GRID.pixels;
+  const unassigned = Math.max(0, total - regions.reduce((a, r) => a + r.pixels, 0));
+  p.labels = { file: 'regions/labels.tsv', regions, raw: 'regions/labels_raw.tsv', rawRegions: regions, edits: [], unassigned, total, unassignedFraction: unassigned / total, ...extra };
+  const names = new Set(regions.map((r) => r.name));
+  const s2 = p.params.s2;
+  if (!s2 || !names.has(s2.reference) || !names.has(s2.comparison)) {
+    const big = [...regions].sort((a, b) => b.pixels - a.pixels);
+    p.params.s2 = { reference: big[0]?.name ?? '', comparison: big[1]?.name ?? '', exclude: big.slice(2).map((r) => r.name), method: extra.method };
+  } else p.params.s2 = { ...s2, method: extra.method };
+  markStale(p, 's2'); // regions feed define_roi (step 02) onwards
+  settle(p);
+}
+
 export function createMockBackend(opts: { speed?: number } = {}): Backend & {
   on<K extends EventName>(name: K, cb: Handler<K>): () => void;
 } {
@@ -89,6 +184,7 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
   const toolTimers = new Map<ToolId, number>();
   let job: { id: string; projectId: string; timers: number[]; current: { stepId: StepId; runId: string } | null } | null = null;
   let jobSeq = 0;
+  const segs = new Map<string, { params: SegParams; result: unknown }>();
 
   const emit = <K extends EventName>(name: K, payload: EventMap[K]) => {
     listeners.get(name)?.forEach((cb) => cb(payload));
@@ -351,17 +447,55 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
       const p = findP(projectId);
       if (!p) return fail(err('This project no longer exists.', projectId));
       if (!p.data) return fail(err('Add the MSI data before importing region labels.', 'mock: no data'));
-      const regions = p.labels?.regions ?? [
-        { name: 'cortex', pixels: 1830 },
-        { name: 'medulla', pixels: 1215 },
-        { name: 'background', pixels: 640 },
+      // The mock "file": a label table with three regions on the 57 × 41 grid; 57 data pixels stay unassigned.
+      const regions: Region[] = [
+        { name: 'cortex', pixels: 880, labelId: 1, color: CATEGORICAL[0] },
+        { name: 'medulla', pixels: 610, labelId: 2, color: CATEGORICAL[1] },
+        { name: 'pelvis', pixels: MOCK_GRID.pixels - 880 - 610 - 57, labelId: 3, color: CATEGORICAL[2] },
       ];
-      p.labels = { file: p.labels?.file ?? 'data/labels.tsv', regions };
-      p.params.s2 = { reference: regions[0].name, comparison: regions[1]?.name ?? '', exclude: regions.slice(2).map((r) => r.name) };
-      markStale(p, 's1');
-      settle(p);
+      setRegions(p, regions, { method: 'import', source: 'kidney_labels.csv' });
       return later(p, 300);
     },
+    RegionsInfo: (projectId) => {
+      const p = findP(projectId);
+      if (!p) return fail(err('This project no longer exists.', projectId));
+      const seg = p.labels?.method === 'segmentation' ? segs.get(projectId) ?? null : null;
+      return later({ grid: p.data ? { ...MOCK_GRID } : null, segmentation: seg }, 80);
+    },
+    SegmentProject: (projectId, params) =>
+      new Promise((resolve, reject) => {
+        const p = findP(projectId);
+        if (!p) return reject(err('This project no longer exists.', projectId));
+        if (!p.data) return reject(err('Add data in step 01 first.', 'mock: no data'));
+        if (job?.projectId === projectId) return reject(err('This project has an analysis running. Stop it first.', 'mock: job running'));
+        const stages = ['read', 'index', 'peaks', 'matrix', 'done'];
+        stages.forEach((stage, i) => setTimeout(() => emit('tools:progress', { fraction: (i + 1) / (stages.length + 2), stage, cmd: 'load' }), ms(180 * (i + 1))));
+        setTimeout(() => {
+          const result = mockSegment(params);
+          segs.set(projectId, { params, result });
+          const regions: Region[] = result.sizes.map((n, i) => ({ name: `cluster_${i + 1}`, pixels: n, labelId: i + 1, color: CATEGORICAL[i % CATEGORICAL.length] }));
+          setRegions(p, regions, { method: 'segmentation', source: `${params.method} · k = ${params.k}`, segParams: params });
+          resolve(clone(p));
+        }, ms(180 * (stages.length + 2)));
+      }),
+    SetRegionEdits: (projectId, edits) => {
+      const p = findP(projectId);
+      if (!p?.labels) return fail(err('There are no regions to edit yet.', projectId));
+      const raw = p.labels.rawRegions ?? p.labels.regions;
+      try {
+        const before = applyEdits(raw, p.labels.edits ?? []).mapping;
+        const { regions, mapping } = applyEdits(raw, edits);
+        p.labels = { ...p.labels, file: 'regions/labels.tsv', raw: p.labels.raw ?? p.labels.file, rawRegions: raw, regions, edits: clone(edits) };
+        p.params.s2 = reconcileS2(p.params.s2, before, mapping, regions);
+      } catch (e) {
+        return fail(e as ApiError);
+      }
+      markStale(p, 's2');
+      settle(p);
+      return later(p, 120);
+    },
+    ToolsMatchingProjects: async () => [],
+    ToolsSendSegmentation: () => fail(err('The Tools need the desktop app.', 'mock: no R worker')),
     SaveParams: (projectId, stepId: ParamStep | 'plan', params) => {
       const p = findP(projectId);
       if (!p) return fail(err('This project no longer exists.', projectId));
@@ -369,10 +503,12 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
       if (stepId === 'plan') {
         p.plan = STEP_IDS.filter((s) => (params as { plan: StepId[] }).plan.includes(s));
       } else if (stepId === 's2') {
-        const next = params as Project['params']['s2'];
-        const changed = JSON.stringify(next) !== JSON.stringify(p.params.s2);
+        const next = { ...(params as Project['params']['s2']) };
+        next.method ??= p.params.s2?.method;
+        const strip = (v?: S2Params) => JSON.stringify({ ...v, method: undefined });
+        const changed = strip(next) !== strip(p.params.s2);
         p.params.s2 = next;
-        if (changed) markStale(p, 's1'); // CONTRACT §2 / guide 8.3
+        if (changed) markStale(p, 's2'); // regions feed define_roi (step 02) onwards; the method is a view setting
       } else if (stepId === 's4') {
         const next = params as Project['params']['s4'];
         const changed = next.ionMode !== p.params.s4.ionMode;
@@ -500,6 +636,34 @@ const STEP_FILE: Record<StepId, string> = {
   s1: 'step1_import_data.R', s2: 'step2_regions.R', s3: 'step3_region_differences.R',
   s4: 'step4_pseudoms2_library_matching.R', s5: 'step5_candidate_metabolites.R', s6: 'step6_modules_evidence.R',
 };
+/** Step 02 preamble, like Go's regionsScript (shortened: the real one copies the msi_tools.R functions). */
+function mockRegionsScript(p: Project, dir: string): string {
+  const l = p.labels;
+  if (!l) return '\n# ---- Regions ----\n# No regions yet: choose Segmentation or Import labels in step 02.\n';
+  const q = (rel: string) => JSON.stringify(`${dir}/${rel}`.replace(/\\/g, '/'));
+  const out = ['', '# ---- Regions ----'];
+  if (l.method === 'segmentation') {
+    const sp = l.segParams ?? { method: 'kmeans', k: 4, seed: 1, r: 1, s: 3 };
+    out.push('# Regions come from the Tools segmentation (tools/msidataset/msi_tools.R), run on', "# this project's data with the parameters below.", '# (mt_load, mt_grid and mt_segment are copied here from msi_tools.R)',
+      `ds <- mt_load(${q(p.data?.files[0] ?? 'data/[file]')})`,
+      `res <- mt_segment(ds, method = "${sp.method}", k = ${sp.k}L, seed = ${sp.seed}L, r = ${sp.r}, s = ${sp.s})`,
+      'cls <- res$classes[ds$cell + 1L]',
+      'labels <- data.frame(x = ds$cell %% ds$width + ds$xmin, y = ds$cell %/% ds$width + ds$ymin,',
+      '                     region = ifelse(is.na(cls), "unassigned", paste0("cluster_", cls + 1L)))');
+  } else {
+    out.push(`# Regions come from imported labels (${l.source ?? l.file}). The app matched their x, y to the data`, '# pixels, labelled pixels without a row "unassigned" and wrote one row per data', '# pixel, in data order (columns x, y, region):',
+      `labels <- read.delim(${q(l.edits?.length && l.raw ? l.raw : l.file)}, stringsAsFactors = FALSE)`);
+  }
+  if (l.edits?.length) {
+    out.push('', '# Region edits, in order');
+    for (const e of l.edits) out.push(e.op === 'merge' ? `labels$region[labels$region %in% c(${e.from.map((f) => JSON.stringify(f)).join(', ')})] <- ${JSON.stringify(e.to)}` : `labels$region[labels$region == ${JSON.stringify(e.from[0])}] <- ${JSON.stringify(e.to)}`);
+  }
+  out.push('table(labels$region)');
+  if (l.method === 'segmentation' || l.edits?.length) out.push(`write.table(labels, ${q(l.file)}, sep = "\\t", quote = FALSE, row.names = FALSE)`);
+  out.push('', '# ---- Pipeline ----');
+  return out.join('\n');
+}
+
 /** Same shape as Go's runner.StepScript (mock only: paths are illustrative). */
 function mockScript(p: Project, steps: StepId[]): Script {
   const dir = p.dir ?? `C:/MSI2Function/projects/${p.id}`;
@@ -514,7 +678,7 @@ function mockScript(p: Project, steps: StepId[]): Script {
 # without the app's progress reporting and result export.
 
 library(msidataset)
-
+${steps.length === 1 && steps[0] === 's2' ? mockRegionsScript(p, dir) : ''}
 cache_dir <- ${q(dir + '/cache')}
 work <- file.path(cache_dir, "work")
 for (d in file.path(work, c("spectral", "mfc", "evidence"))) dir.create(d, recursive = TRUE, showWarnings = FALSE)

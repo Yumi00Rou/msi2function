@@ -83,22 +83,59 @@ type Data struct {
 	Polarity string `json:"polarity,omitempty"`
 }
 
-// Region is one label with its pixel count.
+// Region is one label with its pixel count. LabelID and Color come from the
+// region table (regions/regions.tsv); old projects have neither.
 type Region struct {
-	Name   string `json:"name"`
-	Pixels int    `json:"pixels"`
+	Name    string `json:"name"`
+	Pixels  int    `json:"pixels"`
+	LabelID int    `json:"labelId,omitempty"`
+	Color   string `json:"color,omitempty"`
 }
 
-// Labels describes the imported region-label TSV.
+// RegionEdit is one step-02 region edit. Edits are applied in order on top of
+// the raw labels (Labels.Raw), so undo is dropping the last one.
+//
+//	rename: From = [old name], To = new name
+//	merge:  From = [two or more names], To = name of the merged region
+type RegionEdit struct {
+	Op   string   `json:"op"`
+	From []string `json:"from"`
+	To   string   `json:"to"`
+}
+
+// Region methods (params.s2.method and Labels.Method).
+const (
+	MethodSegmentation = "segmentation"
+	MethodImport       = "import"
+	MethodHE           = "he" // H&E registration: later update
+)
+
+// Labels describes the step-02 regions: one label per data pixel in File
+// (regions/labels.tsv; old projects: data/labels.tsv), x / y / region.
 type Labels struct {
 	File    string   `json:"file"`
 	Regions []Region `json:"regions"`
+	// Below: projects made since region methods exist (step 02 v2).
+	Method     string       `json:"method,omitempty"`     // "import" | "segmentation"
+	Source     string       `json:"source,omitempty"`     // imported file name, or e.g. "kmeans · k = 4"
+	Raw        string       `json:"raw,omitempty"`        // regions/labels_raw.tsv (before edits)
+	RawRegions []Region     `json:"rawRegions,omitempty"` // regions of Raw
+	Edits      []RegionEdit `json:"edits,omitempty"`
+	Unassigned int          `json:"unassigned"`      // data pixels without a label
+	Total      int          `json:"total,omitempty"` // data pixels
+	// UnassignedFraction = Unassigned / Total (0 when Total is unknown).
+	UnassignedFraction float64 `json:"unassignedFraction"`
+	// Segmentation parameters (method "segmentation"): method, k, seed, r, s.
+	SegParams map[string]any `json:"segParams,omitempty"`
 }
 
 type S2Params struct {
 	Reference  string   `json:"reference"`
 	Comparison string   `json:"comparison"`
 	Exclude    []string `json:"exclude"`
+	// Method is how step 02 defines regions: "segmentation" | "import" | "he".
+	// Only the UI uses it; it never makes a step stale.
+	Method string `json:"method,omitempty"`
 }
 
 type S4Params struct {
@@ -187,7 +224,7 @@ func New(id, name string, workers int, now time.Time) *Project {
 func hasResult(status string) bool { return status == Done || status == Insufficient }
 
 // MarkStale marks steps with a result as stale. With all=true every step is
-// affected (s2 regions, s4 ion mode, new data or labels: guide §8.3 — the
+// affected (s4 ion mode, new data: guide §8.3 — the
 // run_pipeline config hash changes, so the whole checkpoint chain is
 // invalid). Otherwise fromStep and everything downstream is affected.
 func MarkStale(p *Project, fromStep string, all bool) {
@@ -221,10 +258,32 @@ func View(p *Project, req Requirements) *Project {
 	// The UI always gets both parameter objects (a new project has no s2 yet).
 	if cp.Params.S2 == nil {
 		cp.Params.S2 = &S2Params{Exclude: []string{}}
-	} else if cp.Params.S2.Exclude == nil {
+	} else {
 		s2 := *cp.Params.S2
-		s2.Exclude = []string{}
+		if s2.Exclude == nil {
+			s2.Exclude = []string{}
+		}
 		cp.Params.S2 = &s2
+	}
+	// Step 02 method: what the regions came from, else segmentation for a new project.
+	if cp.Params.S2.Method == "" {
+		switch {
+		case p.Labels != nil && p.Labels.Method != "":
+			cp.Params.S2.Method = p.Labels.Method
+		case p.Labels != nil:
+			cp.Params.S2.Method = MethodImport
+		default:
+			cp.Params.S2.Method = MethodSegmentation
+		}
+	}
+	if p.Labels != nil {
+		l := *p.Labels
+		l.Regions = WithDefaults(l.Regions)
+		l.RawRegions = WithDefaults(l.RawRegions)
+		if l.Edits == nil {
+			l.Edits = []RegionEdit{}
+		}
+		cp.Labels = &l
 	}
 	if cp.Params.S4 == nil {
 		cp.Params.S4 = &S4Params{IonMode: "negative", Workers: 4}
@@ -301,11 +360,32 @@ func ApplyParams(p *Project, stepID string, raw []byte) (bool, error) {
 		if err := json.Unmarshal(raw, &v); err != nil {
 			return false, apperr.New("区域参数格式不对。", err)
 		}
+		var old S2Params
+		if p.Params.S2 != nil {
+			old = *p.Params.S2
+		}
+		if v.Method == "" {
+			v.Method = old.Method
+		}
+		switch v.Method {
+		case "", MethodSegmentation, MethodImport, MethodHE:
+		default:
+			return false, apperr.Msg(fmt.Sprintf("未知的区域定义方式 %s。", v.Method))
+		}
+		if equalS2(old, v) {
+			// Same regions: at most the method (a view setting) changed.
+			if old.Method == v.Method {
+				return false, nil
+			}
+			old.Method = v.Method
+			if old.Exclude == nil {
+				old.Exclude = []string{}
+			}
+			p.Params.S2 = &old
+			return true, nil
+		}
 		if err := validateS2(p, &v); err != nil {
 			return false, err
-		}
-		if p.Params.S2 != nil && equalS2(*p.Params.S2, v) {
-			return false, nil
 		}
 		p.Params.S2 = &v
 		// msidataset >= 0.2.1.9002 keys each stage on what it reads: the compared
@@ -360,6 +440,33 @@ func ApplyParams(p *Project, stepID string, raw []byte) (bool, error) {
 		return false, apperr.Msg(fmt.Sprintf("步骤 %s 没有可保存的参数。", stepID))
 	}
 	return true, nil
+}
+
+// Palette is the categorical palette of the UI (frontend colormaps.ts
+// CATEGORICAL): region i without its own colour gets Palette[i % 12], so
+// segmentation cluster i has the same colour in the Tools result and in step 02.
+var Palette = []string{
+	"#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00", "#F0E442", "#999999",
+	"#882255", "#44AA99", "#AA4499", "#117733",
+}
+
+// WithDefaults returns a copy of rs where a missing label id is the position
+// (1-based) and a missing colour comes from Palette.
+func WithDefaults(rs []Region) []Region {
+	if rs == nil {
+		return nil
+	}
+	out := make([]Region, len(rs))
+	for i, r := range rs {
+		if r.LabelID == 0 {
+			r.LabelID = i + 1
+		}
+		if r.Color == "" {
+			r.Color = Palette[i%len(Palette)]
+		}
+		out[i] = r
+	}
+	return out
 }
 
 // DefaultS2 picks the two largest regions after a label import: the largest

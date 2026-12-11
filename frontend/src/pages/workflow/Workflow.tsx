@@ -9,6 +9,7 @@ import { Bar, PageHead, Status, fmtDate, pctText, stepNo } from '../../component
 import { LogPanel } from '../../components/LogPanel';
 import { RCode } from '../../components/RCode';
 import { ParamFields } from './ParamPanel';
+import { RegionsPanel } from './RegionsPanel';
 import { StepResult, useResult } from './StepResult';
 import type { Manifest } from '../../api/types';
 
@@ -111,7 +112,6 @@ function StepInputs({ p, step, onLog }: { p: Project; step: StepId; onLog: () =>
   const needRef = store.needsRef(step) && !store.tool('ref')?.installed;
   const noMsi = !store.tool('msi')?.installed;
   const imp = s.imports[p.id];
-  const { reference, comparison } = p.params.s2;
   const errMsg = st === 'failed' ? errorLine(s.job?.projectId === p.id ? s.jobLog : rec?.lastRun ? (s.runLogs[rec.lastRun] ?? []) : []) : null;
 
   // Only notes that need an action stay; why a step cannot run is the Run button's tooltip.
@@ -119,7 +119,7 @@ function StepInputs({ p, step, onLog }: { p: Project; step: StepId; onLog: () =>
   let fix: { label: string; run: () => void } | null = null;
   if (st === 'running' || st === 'failed' || st === 'insufficient' || needRef) note = null;
   else if (noMsi) { note = t('ntTool'); fix = { label: t('openComponents'), run: () => store.set({ dialog: { kind: 'prefs', tab: 'components' } }) }; }
-  else if (step !== 's1' && p.data && !p.labels) { note = t('ntNeedLabels'); fix = { label: t('importLabels'), run: () => void store.importLabels() }; }
+  else if (step !== 's1' && step !== 's2' && p.data && !p.labels) { note = t('ntNeedLabels'); fix = { label: t('s2'), run: () => store.selectStep('s2') }; }
   else if (st === 'stale') note = t('ntStale');
 
   return (
@@ -181,31 +181,7 @@ ERROR: ${errMsg ?? ''}`)}>{t('copyError')}</button>
         </div>
       )}
 
-      {step === 's2' && (
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5" style={{ padding: '0 21px 12px' }}>
-            <button className="btn" disabled={!p.data || (!!s.job && s.job.projectId === p.id)} onClick={() => void store.importLabels()}>{t('importLabels')}</button>
-            {p.labels && <span className="mut" style={{ fontSize: 12.5 }}>{t('labelsFile', { f: p.labels.file.replace(/^data\//, '') })}</span>}
-          </div>
-          {p.labels ? (
-            <>
-              <div className="tr th" style={{ gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr)', borderTop: '1px solid var(--color-line-2)' }}><span>{t('cRegion')}</span><span>{t('cPixels')}</span><span>{t('cRole')}</span></div>
-              {p.labels.regions.map((r) => {
-                const role = r.name === reference ? ['done', t('roleRef')] : r.name === comparison ? ['running', t('roleCmp')] : ['off', t('roleExcl')];
-                return (
-                  <div key={r.name} className="tr" style={{ gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr)' }}>
-                    <b className="ell">{r.name}</b>
-                    <span className="mut">{r.pixels.toLocaleString()}</span>
-                    <Status status={role[0]} label={role[1]} />
-                  </div>
-                );
-              })}
-            </>
-          ) : (
-            <div className="mut" style={{ padding: '8px 18px 22px' }}>{t('noLabels')}</div>
-          )}
-        </div>
-      )}
+      {step === 's2' && <RegionsPanel p={p} />}
     </div>
   );
 }
@@ -334,7 +310,7 @@ function StepCode({ p, step }: { p: Project; step: StepId }) {
   const { t } = useApp();
   const [sc, setSc] = useState<{ key: string; script?: Script; error?: string } | null>(null);
   const rec = p.steps[step];
-  const key = `${p.id}|${step}|${rec?.status ?? ''}|${rec?.lastRun ?? ''}|${JSON.stringify(p.params)}|${p.data?.files.join(',') ?? ''}|${p.labels?.file ?? ''}`;
+  const key = `${p.id}|${step}|${rec?.status ?? ''}|${rec?.lastRun ?? ''}|${JSON.stringify(p.params)}|${p.data?.files.join(',') ?? ''}|${JSON.stringify(p.labels ?? null)}`;
   useEffect(() => {
     let live = true;
     api.StepScript(p.id, step)
