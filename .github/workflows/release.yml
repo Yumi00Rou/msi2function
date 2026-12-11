@@ -76,6 +76,7 @@ jobs:
           # shiny/ and the read-only test data (demo_data) stay in Resources
           cp -R tools/msidataset "$RES/tools/msidataset"
           cp -R tools/shiny "$RES/tools/shiny"
+          cp -R tools/he "$RES/tools/he"            # H&E auto registration (he_register.py)
           rsync -a --exclude scripts demo_data "$RES/"
 
       - name: Import signing certificate

@@ -5,7 +5,7 @@
 request.json:
   {"msi": "<msi image .npy (float, rows = y, cols = x) or .png>",
    "he": "<H&E image (PNG/JPEG/TIFF), already downsampled for registration>",
-   "he_scale": 1.0,          # H&E pixels of this image per pixel of the original H&E (e.g. 8 for a 1/8 thumbnail)
+   "he_scale": 1.0,          # ORIGINAL H&E pixels per pixel of this image (e.g. 8 for a 1/8 thumbnail)
    "init": [[a, b, c], [d, e, f]] or null,   # optional affine MSI(x, y) -> H&E(u, v) in ORIGINAL H&E pixels,
                                              # e.g. from landmarks; without it the images are aligned by moments
    "transform": "affine" | "similarity",   # similarity stops after stage 1 (no shear / anisotropic scale)
@@ -17,7 +17,8 @@ result.json:
    "tool": "SimpleITK", "version": "<SimpleITK version>"}
 
 Coordinates: MSI pixel (x, y) are grid indices (x - xmin, y - ymin) at pixel centres; H&E (u, v) are
-pixel columns / rows of the original image. The H&E is turned into a tissue-likelihood image
+continuous coordinates of the original image where pixel (column j, row i) covers [j, j+1) x [i, i+1)
+(QuPath's convention), so the centre of pixel k of the downsampled image is at (k + 0.5) * he_scale. The H&E is turned into a tissue-likelihood image
 (1 - luminance, so stained tissue is bright like the MSI TIC); mutual information does not need the
 two intensities to be related linearly.
 """
@@ -46,7 +47,9 @@ def read_he(path):
     if a.ndim == 3:  # RGB(A) -> luminance
         a = a[..., :3] @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
     a = a / (a.max() or 1.0)
-    return sitk.GetImageFromArray((1.0 - a).astype(np.float32))
+    out = sitk.GetImageFromArray((1.0 - a).astype(np.float32))
+    out.SetOrigin((0.5, 0.5))  # pixel k covers [k, k+1) * he_scale of the original: centre at k + 0.5
+    return out
 
 
 def to_sitk_affine(m, scale):

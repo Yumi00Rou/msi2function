@@ -44,6 +44,7 @@ import {
   unresolvedRegions,
 } from '../mock/data';
 import { CATEGORICAL } from '../pages/tools/plots/colormaps';
+import { createMockHE } from './mockHE';
 
 type Handler<K extends EventName> = (p: EventMap[K]) => void;
 
@@ -592,6 +593,7 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
     },
     ToolsMatchingProjects: async () => [],
     ToolsSendSegmentation: () => fail(err('The Tools need the desktop app.', 'mock: no R worker')),
+    ...createMockHE({ grid: MOCK_GRID, mask: mockMask, findP, later, fail, ms, setRegions }),
     SaveParams: (projectId, stepId: ParamStep | 'plan', params) => {
       const p = findP(projectId);
       if (!p) return fail(err('This project no longer exists.', projectId));

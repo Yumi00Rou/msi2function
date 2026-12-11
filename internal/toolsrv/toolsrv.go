@@ -292,7 +292,7 @@ func (s *Server) Run(cmd string, params json.RawMessage, workers int) (json.RawM
 
 func knownTool(cmd string) error {
 	switch cmd {
-	case "ion_image", "mean_spectrum", "segment", "roi_stats", "diff", "group_values":
+	case "ion_image", "tic_image", "mean_spectrum", "segment", "roi_stats", "diff", "group_values":
 		return nil
 	}
 	return apperr.Msg(fmt.Sprintf("未知工具 %s。", cmd))

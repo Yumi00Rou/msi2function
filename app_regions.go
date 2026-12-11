@@ -1,7 +1,7 @@
 package main
 
 // Step 02 "Regions": three ways to define regions (segmentation with the
-// Tools worker, imported labels, H&E registration later), one output:
+// Tools worker, imported labels, H&E registration in app_he.go), one output:
 // regions/labels.tsv (one label per data pixel) and regions/regions.tsv, plus
 // region edits (rename, merge) applied on top of regions/labels_raw.tsv.
 
@@ -429,6 +429,9 @@ cls <- res$classes[ds$cell + 1L]
 labels <- data.frame(x = ds$cell %% ds$width + ds$xmin, y = ds$cell %/% ds$width + ds$ymin,
                      region = ifelse(is.na(cls), "unassigned", paste0("cluster_", cls + 1L)))
 `)
+		write = true
+	case project.MethodHE:
+		b.WriteString(a.heRCode(p))
 		write = true
 	default:
 		src := l.Source

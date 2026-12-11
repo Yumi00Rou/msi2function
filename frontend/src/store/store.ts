@@ -778,6 +778,18 @@ export class AppStore {
     if (!edits.length) return Promise.resolve(false);
     return this.setRegionEdits(edits.slice(0, -1));
   }
+  /** Step 02 H&E: map the regions drawn on the registered H&E to the data pixels (HEApply). */
+  async heApply(pid: string) {
+    try {
+      const next = await api.HEApply(pid);
+      this.regionsChanged(next);
+      this.toast(this.t('toHEApplied', { n: next.labels?.regions.length ?? 0 }));
+      return true;
+    } catch (e) {
+      this.fail(e);
+      return false;
+    }
+  }
   /** Tools Segmentation → Send to project. */
   async sendSegmentation(pid: string, params: SegParams, result: unknown) {
     try {
