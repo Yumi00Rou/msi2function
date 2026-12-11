@@ -108,7 +108,7 @@ const zh: Dict = {
   renameProject: '重命名项目', deleteQ: '删除“{n}”？',
   
   toFinished: '{n} 已完成', toInsufficient: '{n} 已完成，但没有可用特征', toFailed: '{n} 失败', toStopped: '已停止。',
-  toAdded: '数据已添加', toOpened: '已打开项目 {n}', toDeleted: '项目已删除',
+  toAdded: '数据已添加', toOpened: '已打开项目 {n}', toDeleted: '项目已删除', toRestored: '项目已恢复', undo: '撤销',
   toRenamed: '项目已重命名', toInstalled: '{n} 已安装并通过测试', toRemoved: '{n} 已卸载', toToolFail: '{n}：{e}', toCopied: '已复制',
   toLabels: '已导入 {f}，共 {n} 个区域', toSaved: '已保存到 {n}', toBrowser: '已在浏览器中打开', 
   toReset: '参数已恢复默认值', regionsChanged: '对比区域已修改，第 01–06 步已过期。', ionChanged: '离子模式已修改，第 01–06 步已过期。',

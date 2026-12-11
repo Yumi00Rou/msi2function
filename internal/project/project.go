@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -612,24 +613,97 @@ func (s *Store) Rename(id, name string) (*Project, error) {
 	return s.Update(id, func(p *Project) error { p.Name = name; return nil })
 }
 
-// Delete removes the whole project folder.
-func (s *Store) Delete(id string) error {
+// DeletedDir is the folder, beside the project folders, that holds deleted
+// projects until they go to the recycle bin. "~" is not a valid project id
+// character, so it never shows up as a project.
+const DeletedDir = "~deleted"
+
+// Deleted is a project taken out of the list but not yet in the recycle bin.
+type Deleted struct {
+	ID       string
+	Orig     string // the project folder it came from
+	Staged   string // <parent>/~deleted/<nanos>/<id>
+	External bool   // it lived outside <root>/projects (locations.json entry)
+}
+
+// Delete takes a project out of the list by moving its folder to
+// <parent>/~deleted/<nanos>/<id> (a rename, so it is instant and stays on the
+// same disk). Undelete puts it back; PurgeDeleted sends it to the recycle bin.
+func (s *Store) Delete(id string) (*Deleted, error) {
 	if !paths.SafeID(id) {
-		return apperr.Msg("项目编号不合法。")
+		return nil, apperr.Msg("项目编号不合法。")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	dir := s.Layout.Project(id)
 	if !fsutil.Exists(filepath.Join(dir, "project.json")) {
-		return apperr.New("找不到这个项目，可能已被删除。", ErrNotFound)
+		return nil, apperr.New("找不到这个项目，可能已被删除。", ErrNotFound)
 	}
-	if err := os.RemoveAll(dir); err != nil {
-		return apperr.New("删除项目失败，可能有文件正被其他程序占用。", err)
-	}
+	d := &Deleted{ID: id, Orig: dir,
+		Staged: filepath.Join(filepath.Dir(dir), DeletedDir, strconv.FormatInt(time.Now().UnixNano(), 10), id)}
 	if s.Layout.Ext != nil {
+		_, d.External = s.Layout.Ext.Get(id)
+	}
+	if err := os.MkdirAll(filepath.Dir(d.Staged), 0o755); err != nil {
+		return nil, apperr.New("删除项目失败。", err)
+	}
+	if err := os.Rename(dir, d.Staged); err != nil {
+		_ = os.Remove(filepath.Dir(d.Staged))
+		return nil, apperr.New("删除项目失败，可能有文件正被其他程序占用。", err)
+	}
+	if d.External {
 		_ = s.Layout.Ext.Remove(id)
 	}
+	return d, nil
+}
+
+// Undelete moves a deleted project back to where it was.
+func (s *Store) Undelete(d *Deleted) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if fsutil.Exists(d.Orig) {
+		return apperr.Msg("原位置已有同名文件夹，无法恢复。")
+	}
+	if err := os.Rename(d.Staged, d.Orig); err != nil {
+		return apperr.New("恢复项目失败。", err)
+	}
+	_ = os.Remove(filepath.Dir(d.Staged))
+	_ = os.Remove(filepath.Dir(filepath.Dir(d.Staged)))
+	if d.External && s.Layout.Ext != nil {
+		_ = s.Layout.Ext.Set(d.ID, d.Orig)
+	}
 	return nil
+}
+
+// PurgeDeleted sends a deleted project to the system recycle bin. If that is
+// not possible the folder stays in ~deleted (nothing is lost) and the error says so.
+func PurgeDeleted(d *Deleted) error {
+	if !fsutil.Exists(d.Staged) {
+		return nil
+	}
+	if err := fsutil.MoveToTrash(d.Staged); err != nil {
+		return err
+	}
+	_ = os.Remove(filepath.Dir(d.Staged))
+	_ = os.Remove(filepath.Dir(filepath.Dir(d.Staged)))
+	return nil
+}
+
+// LeftoverDeleted lists projects deleted in an earlier session whose move to the
+// recycle bin did not happen (the app quit or crashed within the undo window).
+func (s *Store) LeftoverDeleted() []*Deleted {
+	var out []*Deleted
+	base := filepath.Join(s.Layout.Projects(), DeletedDir)
+	stamps, _ := os.ReadDir(base)
+	for _, st := range stamps {
+		ids, _ := os.ReadDir(filepath.Join(base, st.Name()))
+		for _, e := range ids {
+			if e.IsDir() {
+				out = append(out, &Deleted{ID: e.Name(), Staged: filepath.Join(base, st.Name(), e.Name())})
+			}
+		}
+	}
+	return out
 }
 
 // RecoverInterrupted turns "running" left over from a crash into "stopped".

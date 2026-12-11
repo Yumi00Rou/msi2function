@@ -69,6 +69,8 @@ function markStale(p: Project, from: StepId) {
   });
 }
 
+const trash = new Map<string, Project>();
+
 export function createMockBackend(opts: { speed?: number } = {}): Backend & {
   on<K extends EventName>(name: K, cb: Handler<K>): () => void;
 } {
@@ -312,9 +314,19 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
     OpenProjectFolder: async () => {},
     DeleteProject: (id) => {
       if (job?.projectId === id) return fail(err('Stop the running step before deleting this project.', 'mock: job running'));
+      const gone = projects.find((p) => p.id === id);
       projects = projects.filter((p) => p.id !== id);
       runs = runs.filter((r) => r.projectId !== id);
-      return later(undefined, 200);
+      const tok = `del-${Date.now()}`;
+      if (gone) trash.set(tok, gone);
+      return later(tok, 200);
+    },
+    UndoDeleteProject: (token) => {
+      const p = trash.get(token);
+      if (!p) return fail(err('The undo time is over; the project is in the recycle bin.', 'mock: expired'));
+      trash.delete(token);
+      projects = [...projects, p];
+      return later(p, 100);
     },
     AddData: (projectId) =>
       new Promise((resolve, reject) => {

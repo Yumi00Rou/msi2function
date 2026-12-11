@@ -147,6 +147,11 @@ func (a *App) view(p *project.Project) *project.Project {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.store.RecoverInterrupted()
+	go func() {
+		for _, d := range a.store.LeftoverDeleted() {
+			purge(d)
+		}
+	}()
 }
 
 // beforeClose asks for confirmation while a job or install runs.
@@ -181,6 +186,7 @@ func (a *App) shutdown(ctx context.Context) {
 	a.shiny.StopAll()
 	a.runner.StopAll()
 	proc.KillAll()
+	a.flushDeletes()
 }
 
 // ---------------------------------------------------------------- projects
@@ -220,13 +226,6 @@ func (a *App) RenameProject(id, name string) (*project.Project, error) {
 		return nil, err
 	}
 	return a.view(p), nil
-}
-
-func (a *App) DeleteProject(id string) error {
-	if err := a.ensureIdle(id); err != nil {
-		return err
-	}
-	return a.store.Delete(id)
 }
 
 // OpenProjectFolder shows the project's folder in Explorer / Finder.

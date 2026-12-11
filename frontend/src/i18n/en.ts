@@ -123,7 +123,7 @@ const en = {
   
   // toasts
   toFinished: '{n} finished', toInsufficient: '{n} finished with no features left', toFailed: '{n} failed', toStopped: 'Stopped.',
-  toAdded: 'Data added', toOpened: 'Project {n} opened', toDeleted: 'Project deleted',
+  toAdded: 'Data added', toOpened: 'Project {n} opened', toDeleted: 'Project deleted', toRestored: 'Project restored', undo: 'Undo',
   toRenamed: 'Project renamed', toInstalled: '{n} installed and tested', toRemoved: '{n} uninstalled', toToolFail: '{n}: {e}', toCopied: 'Copied',
   toLabels: 'Imported {f} with {n} regions', toSaved: 'Saved to {n}', toBrowser: 'Opened in your browser', 
   toReset: 'Parameters reset to defaults', regionsChanged: 'Regions changed. Steps 01–06 are now stale.', ionChanged: 'Ion mode changed. Steps 01–06 are now stale.',

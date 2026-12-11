@@ -195,7 +195,7 @@ func TestStoreCRUD(t *testing.T) {
 	if got.Steps["s1"].Status != Stopped {
 		t.Errorf("running not recovered: %+v", got.Steps["s1"])
 	}
-	if err := s.Delete(a.ID); err != nil {
+	if _, err := s.Delete(a.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Get(a.ID); err == nil {
@@ -234,5 +234,34 @@ func TestDefaultS2(t *testing.T) {
 	}
 	if DefaultS2([]Region{{"cortex", 10}, {"VESSEL", 5}}) != nil {
 		t.Fatal("one usable region must give nil")
+	}
+}
+
+func TestDeleteUndelete(t *testing.T) {
+	l := paths.Layout{Root: t.TempDir()}
+	_ = l.Ensure()
+	s := NewStore(l)
+	p, err := s.Create("Undo me", "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.Delete(p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps, _ := s.List(); len(ps) != 0 {
+		t.Fatalf("deleted project still listed: %d", len(ps))
+	}
+	if left := s.LeftoverDeleted(); len(left) != 1 || left[0].ID != p.ID {
+		t.Fatalf("staged deletion not found: %+v", left)
+	}
+	if err := s.Undelete(d); err != nil {
+		t.Fatal(err)
+	}
+	if q, err := s.Get(p.ID); err != nil || q.Name != "Undo me" {
+		t.Fatalf("not restored: %v", err)
+	}
+	if left := s.LeftoverDeleted(); len(left) != 0 {
+		t.Fatalf("staging not cleaned: %+v", left)
 	}
 }

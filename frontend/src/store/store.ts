@@ -389,10 +389,11 @@ export class AppStore {
     return STEP_IDS.filter((id) => p.steps[id]?.status !== 'done' && (ref || !this.needsRef(id)));
   }
 
-  toast(text: string, opts: { error?: boolean; action?: Toast['action'] } = {}) {
+  toast(text: string, opts: { error?: boolean; action?: Toast['action']; ms?: number } = {}) {
     clearTimeout(this.toastTimer);
-    this.set({ toast: { text, ...opts } });
-    this.toastTimer = window.setTimeout(() => this.set({ toast: null }), opts.error ? 7000 : 4200);
+    const { ms, ...rest } = opts;
+    this.set({ toast: { text, ...rest } });
+    this.toastTimer = window.setTimeout(() => this.set({ toast: null }), ms ?? (opts.error ? 7000 : 4200));
   }
   fail(e: unknown) {
     const err = toApiError(e);
@@ -610,7 +611,8 @@ export class AppStore {
   }
   async deleteProject(id: string) {
     try {
-      await api.DeleteProject(id);
+      const token = await api.DeleteProject(id);
+      const wasCurrent = this.state.currentId === id;
       this.set((s) => {
         const projects = s.projects.filter((p) => p.id !== id);
         return {
@@ -621,7 +623,20 @@ export class AppStore {
           dialog: null,
         };
       });
-      this.toast(this.t('toDeleted'));
+      // 8 s to undo; after that Go moves the folder to the system recycle bin.
+      this.toast(this.t('toDeleted'), {
+        ms: 8000,
+        action: {
+          label: this.t('undo'),
+          run: () => {
+            void api.UndoDeleteProject(token).then((p) => {
+              this.set((s) => ({ projects: [...s.projects.filter((q) => q.id !== p.id), p], currentId: wasCurrent ? p.id : s.currentId }));
+              this.toast(this.t('toRestored'));
+              void this.refreshStorage();
+            }, (e) => this.fail(e));
+          },
+        },
+      });
       void this.refreshStorage();
     } catch (e) {
       this.fail(e);

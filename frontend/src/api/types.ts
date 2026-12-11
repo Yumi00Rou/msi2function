@@ -346,7 +346,9 @@ export interface Backend {
   ToolsSaveROIs(dataset: string, rois: unknown): Promise<void>;
   /** Creates a project from the bundled negative-ion demo (data, labels, params filled). */
   RenameProject(id: string, name: string): Promise<Project>;
-  DeleteProject(id: string): Promise<void>;
+  /** Takes the project out of the list; returns a token for UndoDeleteProject (8 s, then the folder goes to the recycle bin). */
+  DeleteProject(id: string): Promise<string>;
+  UndoDeleteProject(token: string): Promise<Project>;
   /** Shows the project's folder in Explorer / Finder. */
   OpenProjectFolder(id: string): Promise<void>;
   /** Opens a native file picker in Go; copy progress arrives as import:progress. Resolves to the updated project when copied === total. */

@@ -44,7 +44,11 @@ func TestCreateAtOtherLocation(t *testing.T) {
 	if _, err := s.CreateAt("Outside", "", "", 4); err != nil {
 		t.Fatalf("same name in another location: %v", err)
 	}
-	if err := s.Delete(out.ID); err != nil {
+	d, err := s.Delete(out.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PurgeDeleted(d); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := l.Ext.Get(out.ID); ok {
