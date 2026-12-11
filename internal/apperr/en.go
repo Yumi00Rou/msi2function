@@ -163,6 +163,17 @@ var en = map[string]string{
 	"参考资源包解压失败，文件可能已损坏。":        "The reference pack could not be extracted. The file may be damaged.",
 	"参考资源校验失败。":                 "The reference pack failed verification.",
 	"参考资源校验失败：有文件与清单不一致，请重新下载。": "The reference pack failed verification: some files do not match the manifest. Download it again.",
+
+	// results export (app_export.go)
+	"没有选择要导出的内容。": "Nothing was chosen to export.",
+	"无法创建导出文件夹。":  "Could not create the export folder.",
+	"导出已结束或已取消。":  "The export has ended or was cancelled.",
+	"图表导出失败。":     "The figure could not be exported.",
+	"导出已取消。":      "Export cancelled.",
+	"导出失败。":       "Export failed.",
+	"找不到导出的文件。":   "The exported file was not found.",
+	"无法打开文件夹。":    "Could not open the folder.",
+	"PDF 生成失败。":   "Could not make the PDF.",
 }
 
 type tmpl struct {

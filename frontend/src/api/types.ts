@@ -261,6 +261,56 @@ export interface Env {
   memoryBytes: number;
 }
 
+// ---- export (spec §5, CONTRACT §8 "Export") ----
+/** What to export for one step. */
+export interface ExportParts {
+  figures: boolean;
+  tables: boolean;
+  code: boolean;
+  params: boolean;
+  logs: boolean;
+}
+export interface ExportOptions {
+  /** Steps left out are not exported. */
+  steps: Partial<Record<StepId, ExportParts>>;
+  /** PNG dpi (300 / 600); 0 = no PNG. */
+  png: number;
+  svg: boolean;
+  pdf: boolean;
+  /** csv: one file per table; xlsx: one workbook, one sheet per table. */
+  table: 'csv' | 'xlsx';
+  /** Reproducibility bundle: pipeline.R, params.yaml, sessionInfo, sha256 of the data, tool versions. */
+  repro: boolean;
+  /** Self-contained HTML summary report. */
+  report: boolean;
+  /** "" = <project>/exports/<YYYYMMDD_HHMM>; a folder gets <project>_<YYYYMMDD_HHMM> inside; a .zip path is used as is. */
+  dest: string;
+  zip: boolean;
+  /** No step sub-folders (one-step export). */
+  flat?: boolean;
+}
+/** One chart drawn in the browser: SVG always, PNG (base64 at options.png dpi) when PNG is on. */
+export interface ExportFigure {
+  step: StepId;
+  name: string;
+  title: string;
+  svg: string;
+  png: string;
+}
+export interface ExportSession {
+  id: string;
+  path: string;
+}
+export interface ExportResult {
+  path: string;
+  files: number;
+}
+export interface ExportProgress {
+  id: string;
+  fraction: number;
+  stage: string;
+}
+
 /** CONTRACT §8: all errors are {message, detail}. */
 export interface ApiError {
   message: string;
@@ -312,6 +362,7 @@ export interface EventMap {
   'tool:done': ToolDone;
   'shiny:status': ShinyApp;
   'tools:progress': { fraction: number; stage: string; cmd: string };
+  'export:progress': ExportProgress;
 }
 export type EventName = keyof EventMap;
 
@@ -334,6 +385,19 @@ export interface Backend {
   /** Save dialog, then writes content; resolves to the path ("" = cancelled). */
   SaveTextFile(name: string, content: string): Promise<string>;
   SaveBinaryFile(name: string, base64: string): Promise<string>;
+  /** Export: open a session, stream browser figures, then finish (progress as export:progress). */
+  ExportBegin(projectId: string, opts: ExportOptions): Promise<ExportSession>;
+  ExportFigure(id: string, fig: ExportFigure): Promise<void>;
+  ExportFinish(id: string): Promise<ExportResult>;
+  ExportCancel(id: string): Promise<void>;
+  /** Save dialog for a .zip ("" = cancelled). */
+  ExportChooseZip(name: string): Promise<string>;
+  /** Shows a folder, or the folder holding a file, in Explorer / Finder. */
+  ShowPath(path: string): Promise<void>;
+  /** SVG -> vector PDF in Go, then a save dialog ("" = cancelled). */
+  SaveFigurePDF(name: string, svg: string): Promise<string>;
+  /** The whole table file (not only the rows shown) as CSV or XLSX, via a save dialog. */
+  SaveTable(runId: string, name: string, format: 'csv' | 'xlsx', fileName: string): Promise<string>;
   /** Tools: native .imzML picker ("" = cancelled). */
   ToolsChooseData(): Promise<string>;
   ToolsLoad(path: string): Promise<ToolsDataset>;

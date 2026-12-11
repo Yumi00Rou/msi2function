@@ -2,7 +2,8 @@
 // look like one system: same card, type sizes, axis style, one categorical
 // palette (--c1..--c8, light and dark) and one intensity colormap (viridis)
 // for every spatial map.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FigureExportButton } from '../export/ExportMenu';
 
 // ------------------------------------------------------------------ helpers
 
@@ -64,16 +65,24 @@ export function useWidth(fallback = 460): [(el: HTMLDivElement | null) => void, 
 
 // ------------------------------------------------------------------ layout
 
-/** One chart: title, optional subtitle/action, body, optional note. */
+/** Set by the Workflow's step charts: cards get an export menu and a file name. */
+export const ChartExportCtx = createContext<{ project: string; step: string; slug: (title: string) => string } | null>(null);
+
+/** One chart: title, optional subtitle/action, body, optional note. Inside ChartExportCtx it has an export menu (PNG / SVG / PDF). */
 export function ChartCard({ title, sub, action, note, children, wide }: { title: ReactNode; sub?: ReactNode; action?: ReactNode; note?: ReactNode; children: ReactNode; wide?: boolean }) {
+  const ex = useContext(ChartExportCtx);
+  const ref = useRef<HTMLElement>(null);
+  const titleText = typeof title === 'string' ? title : '';
+  const name = ex ? ex.slug(titleText) : undefined;
   return (
-    <section className="vc" style={wide ? { gridColumn: '1 / -1' } : undefined}>
+    <section ref={ref} className="vc" style={wide ? { gridColumn: '1 / -1' } : undefined} data-export-name={name} data-export-title={titleText || undefined}>
       <div className="vch">
         <div className="min-w-0" style={{ flex: '1 1 auto' }}>
           <div className="vct">{title}</div>
           {sub && <div className="vcs">{sub}</div>}
         </div>
         {action}
+        {ex && <FigureExportButton card={() => ref.current} project={ex.project} step={ex.step} name={name ?? 'figure'} />}
       </div>
       <div className="vcb">{children}</div>
       {note && <div className="vcn">{note}</div>}

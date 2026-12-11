@@ -7,6 +7,7 @@ import { useApp } from '../../store/useStore';
 import { ResultTable } from '../../components/ResultTable';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { StepCharts } from './StepCharts';
+import { TableExportButton } from '../../export/ExportMenu';
 
 function Loading({ entry }: { entry?: ResultEntry }) {
   const { t } = useApp();
@@ -102,6 +103,7 @@ export function StepResult({ p, step }: { p: Project; step: StepId }) {
         <span className="tabs-spacer" />
         <span className="mut">{note}</span>
         {adv && <span className="mut">runs/{runId}/outputs</span>}
+        {tab?.startsWith('table:') && <TableExportButton runId={runId!} file={tab.slice(6)} project={p.name} step={step} />}
       </div>
       <ErrorBoundary resetKey={`${runId}|${tab}`} title={t('viewErr')} hint={t('viewErrHint')}>
       {tab === 'charts' && <StepCharts step={step} runId={runId!} p={p} evidenceNames={manifest.files.filter((f) => f.name.startsWith('evidence/')).map((f) => f.name)} />}

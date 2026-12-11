@@ -3,12 +3,12 @@
 
 export const FONT = 'Segoe UI, Helvetica, Arial, sans-serif';
 
-const LIGHT: Record<string, string> = {
+export const LIGHT: Record<string, string> = {
   '--color-pri': '#181c62', '--color-pri-2': '#282d7a', '--color-acc': '#d71440', '--color-ink': '#25262b',
   '--color-ink-2': '#33343a', '--color-ink-3': '#4a4c55', '--color-mute': '#626571', '--color-faint': '#8a8d98',
   '--color-line': '#dcdde4', '--color-line-2': '#ececf5', '--color-line-3': '#f1f1f5', '--color-side': '#f6f6f8',
   '--color-soft': '#f6f6f8', '--color-run': '#3a43b8', '--color-err': '#c9123c', '--color-bg': '#fff',
-  '--color-hl': '#ececf5', '--color-bd': '#dcdde4', '--color-dis': '#a3a6b2', '--color-ok': '#1f8a4c',
+  '--color-hl': '#ececf5', '--color-hov': '#f1f1f5', '--color-bd': '#dcdde4', '--color-bd2': '#c3c5d0', '--color-dis': '#a3a6b2', '--color-ok': '#1f8a4c',
   '--c1': '#2f6fdb', '--c2': '#d9822b', '--c3': '#2a9d8f', '--c4': '#8e5bd6', '--c5': '#c2452d', '--c6': '#6b8e23', '--c7': '#c0559a', '--c8': '#5c6b7a',
 };
 
