@@ -41,3 +41,27 @@ func TestStepScript(t *testing.T) {
 		t.Errorf("pipeline script:\n%s", all)
 	}
 }
+
+func TestStepScriptParams(t *testing.T) {
+	cfg := &Config{Step: "s6", To: "build_llm_evidence", CacheDir: "/c",
+		Pipeline: Pipeline{Input: Input{Path: "/d.imzML", Format: "imzml"}, IonMode: "negative", Spectral: Spectral{Workers: 1},
+			Params: map[string]any{
+				"de":      map[string]any{"log2fc": 0.5, "fdr": 0.05, "p_adjust": "holm", "tile_pixels": 20, "region_min_pixels": 30},
+				"adducts": []string{"[M-H]-"},
+				"modules": map[string]any{"k_min": 2, "k_max": 8, "k": 4, "min_module_size": 5},
+			}}}
+	code := StepScript(cfg, "x")
+	for _, want := range []string{
+		`params = list(`,
+		`de = list(log2fc = 0.5, fdr = 0.05, p_adjust = "holm", tile_pixels = 20L, region_min_pixels = 30L)`,
+		`adducts = c("[M-H]-")`,
+		`modules = list(k_min = 2L, k_max = 8L, k = 4L, min_module_size = 5L)`,
+	} {
+		if !strings.Contains(code, want) {
+			t.Errorf("script lacks %q:\n%s", want, code)
+		}
+	}
+	if strings.Index(code, "params = list(") > strings.Index(code, "mfc_output_dir") {
+		t.Errorf("params must come before mfc_output_dir")
+	}
+}

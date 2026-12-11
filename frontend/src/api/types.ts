@@ -124,17 +124,82 @@ export interface S2Params {
   /** View setting only (never makes a step stale). Go fills it in every view. */
   method?: RegionMethod;
 }
+/** Step 03 (msidataset config$params$de). Go: internal/project/params36.go. */
+export interface S3Params {
+  /** |log2FC| > log2fc */
+  log2fc: number;
+  /** adjusted p < fdr */
+  fdr: number;
+  pAdjust: 'BH' | 'bonferroni' | 'holm';
+  /** Spatial tile edge in pixels (tiles are the pseudo-replicates). */
+  tilePixels: number;
+  /** Pixels of each region a tile needs to count. */
+  regionMinPixels: number;
+}
 export interface S4Params {
   ionMode: IonMode;
   workers: number;
+  /** Subset of ADDUCTS[ionMode]; empty / missing = all. */
+  adducts?: string[];
+  minRho: number;
+  minMzGap: number;
+  precursorPpm: number;
+  fragmentPpm: number;
+  minMatchedPeaks: number;
 }
-/** CONTRACT §5 v0.1: step 06 has no parameters (select_k() fixes k at 2..8). */
-export const S6_K_RANGE = [2, 8] as const;
+export interface MFCWeights {
+  pseudo: number;
+  ms1: number;
+  spatial: number;
+  cluster: number;
+}
+export interface S5Params {
+  ms1Ppm: number;
+  minPriorityScore: number;
+  weights: MFCWeights;
+}
+export interface S6Params {
+  kMode: 'auto' | 'fixed';
+  kMin: number;
+  kMax: number;
+  /** Used when kMode = fixed. */
+  k: number;
+  minModuleSize: number;
+}
+/** Adducts msidataset uses per ion mode (Go project.AdductsFor). */
+export const ADDUCTS: Record<IonMode, string[]> = { positive: ['[M+H]+', '[M+Na]+', '[M+K]+'], negative: ['[M-H]-', '[M+Cl]-'] };
+/** Defaults (msidataset 0.2.1.9002), same as Go params36.go. */
+export const DEFAULT_S3: S3Params = { log2fc: 0.25, fdr: 0.05, pAdjust: 'BH', tilePixels: 20, regionMinPixels: 30 };
+export const DEFAULT_S4: Omit<S4Params, 'ionMode' | 'workers'> = { adducts: [], minRho: 0.8, minMzGap: 10, precursorPpm: 10, fragmentPpm: 15, minMatchedPeaks: 2 };
+export const DEFAULT_S5: S5Params = { ms1Ppm: 10, minPriorityScore: 0, weights: { pseudo: 0.7, ms1: 0.1, spatial: 0.2, cluster: 0.1 } };
+export const DEFAULT_S6: S6Params = { kMode: 'auto', kMin: 2, kMax: 8, k: 5, minModuleSize: 5 };
+/** Default k search range of step 06. */
+export const S6_K_RANGE = [DEFAULT_S6.kMin, DEFAULT_S6.kMax] as const;
 export interface ProjectParams {
   s2: S2Params;
+  s3: S3Params;
   s4: S4Params;
+  s5: S5Params;
+  s6: S6Params;
 }
 export type ParamStep = keyof ProjectParams;
+
+/** One parameter of a past run that differs from now (key "s3.log2fc"). */
+export interface ParamChange {
+  key: string;
+  then: unknown;
+  now: unknown;
+}
+/** StepHistory(projectId, stepId): kept runs of a step, newest first. */
+export interface HistoryEntry {
+  runId: string;
+  started: string;
+  status: RunStatus;
+  durationSec: number | null;
+  /** The run the step shows now. */
+  current: boolean;
+  changed: ParamChange[] | null;
+}
 
 export interface StepState {
   status: StepStatus;
@@ -290,6 +355,8 @@ export interface Settings {
   theme?: Theme;
   /** Reference pack source: https URL or local path of msidataset-reference-<ver>.tar.gz. */
   referenceSource?: string;
+  /** Runs kept per step for Restore (1–20; 0 / missing = 3). */
+  historyKeep?: number;
 }
 
 /** Hugging Face token state; the token itself never leaves Go. */
@@ -421,6 +488,10 @@ export interface Backend {
   /** stepId 'plan' stores the run plan ({plan: StepId[]}). Returns the project with downstream steps marked stale. */
   SaveParams(projectId: string, stepId: ParamStep | 'plan', params: unknown): Promise<Project>;
   RunSteps(projectId: string, stepIds: StepId[]): Promise<string>;
+  /** Kept runs of one step (newest first) with the parameters that differ from now. */
+  StepHistory(projectId: string, stepId: StepId): Promise<HistoryEntry[]>;
+  /** Makes a kept run the step's current result again (its parameters come back; later steps become Outdated). */
+  RestoreRun(projectId: string, runId: string): Promise<Project>;
   StopRun(jobId: string): Promise<void>;
   ListTools(): Promise<Tool[]>;
   InstallTool(id: ToolId): Promise<void>;

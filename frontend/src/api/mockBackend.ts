@@ -16,6 +16,8 @@ import {
   type Region,
   type RegionEdit,
   type S2Params,
+  type HistoryEntry,
+  type ParamChange,
   type SegParams,
   type RunRecord,
   type Script,
@@ -23,6 +25,10 @@ import {
   type StepStatus,
   type ToolId,
   type ToolPhase,
+  ADDUCTS,
+  DEFAULT_S3,
+  DEFAULT_S5,
+  DEFAULT_S6,
 } from './types';
 import {
   MOCK_REF_VERSION,
@@ -76,6 +82,50 @@ function markStale(p: Project, from: StepId) {
 }
 
 const trash = new Map<string, Project>();
+
+// ---- steps 03-06 parameters and run history (mirror Go params36.go / runner/history.go)
+function badRange(name: string, v: number, lo: number, hi: number, loOpen = false, int = false): ApiError | null {
+  if (!Number.isFinite(v) || v < lo || v > hi || (loOpen && v === lo) || (int && !Number.isInteger(v))) {
+    return err(loOpen ? `Parameter ${name} must be larger than ${lo} and at most ${hi}.` : `Parameter ${name} must be between ${lo} and ${hi}.`, `mock: ${name} = ${v}`);
+  }
+  return null;
+}
+function checkParams(step: string, v: Record<string, unknown>): ApiError | null {
+  const n = (k: string) => Number(v[k]);
+  const checks: [string, number, number, number, boolean?, boolean?][] =
+    step === 's3' ? [['log2fc', n('log2fc'), 0, 20], ['fdr', n('fdr'), 0, 1, true], ['tilePixels', n('tilePixels'), 2, 500, false, true], ['regionMinPixels', n('regionMinPixels'), 1, 100000, false, true]]
+    : step === 's4' ? [['workers', n('workers'), 1, 64, false, true], ['minRho', n('minRho'), 0, 1, true], ['minMzGap', n('minMzGap'), 0, 500, true], ['precursorPpm', n('precursorPpm'), 0, 1000, true], ['fragmentPpm', n('fragmentPpm'), 0, 1000, true], ['minMatchedPeaks', n('minMatchedPeaks'), 1, 100, false, true]]
+    : step === 's5' ? [['ms1Ppm', n('ms1Ppm'), 0, 1000, true], ['minPriorityScore', n('minPriorityScore'), 0, 1], ...Object.entries((v.weights ?? {}) as Record<string, number>).map(([k, x]) => [`weights.${k}`, x, 0, 100] as [string, number, number, number])]
+    : step === 's6' ? [['kMin', n('kMin'), 2, 15, false, true], ['kMax', n('kMax'), 2, 15, false, true], ['k', n('k'), 2, 15, false, true], ['minModuleSize', n('minModuleSize'), 1, 1000, false, true]]
+    : [];
+  for (const c of checks) {
+    const e = badRange(c[0], c[1], c[2], c[3], c[4], c[5]);
+    if (e) return e;
+  }
+  if (step === 's3' && !['BH', 'bonferroni', 'holm'].includes(String(v.pAdjust))) return err('The p-value correction must be BH, Bonferroni or Holm.', 'mock');
+  if (step === 's5') {
+    const w = v.weights as Record<string, number>;
+    if (w.pseudo + w.spatial + w.cluster <= 0) return err('Pseudo-MS2, spatial and cluster weights cannot all be 0.', 'mock');
+  }
+  if (step === 's6' && n('kMin') > n('kMax')) return err('The k range must satisfy 2 ≤ min ≤ max ≤ 15.', 'mock');
+  return null;
+}
+/** Parameters of one step as a flat map (s4 without workers), like Go stepParams. */
+function stepParamsOf(ps: Partial<Project['params']> | undefined, step: StepId): Record<string, unknown> {
+  if (!ps) return {};
+  const v = step === 's3' ? ps.s3 ?? DEFAULT_S3 : step === 's5' ? ps.s5 ?? DEFAULT_S5 : step === 's6' ? ps.s6 ?? DEFAULT_S6 : step === 's2' ? ps.s2 : step === 's4' ? ps.s4 : undefined;
+  if (!v) return {};
+  const out = clone(v) as unknown as Record<string, unknown>;
+  if (step === 's4') {
+    delete out.workers;
+    if (Array.isArray(out.adducts) && !out.adducts.length) delete out.adducts;
+  }
+  return out;
+}
+function diffParams(then: Record<string, unknown>, now: Record<string, unknown>, step: StepId): ParamChange[] {
+  const keys = [...new Set([...Object.keys(then), ...Object.keys(now)])].sort();
+  return keys.filter((k) => JSON.stringify(then[k]) !== JSON.stringify(now[k])).map((k) => ({ key: `${step}.${k}`, then: then[k] ?? null, now: now[k] ?? null }));
+}
 
 // ---- step 02 regions (mirrors Go internal/regions) -------------------------
 const MOCK_GRID: DataGrid = { width: 57, height: 41, xmin: 3, ymin: 3, pixels: 0 };
@@ -299,6 +349,12 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
       record.status = status;
       record.exit = exit;
       record.durationSec = Math.round((Date.now() - Date.parse(record.started)) / 1000);
+      // Keep the last historyKeep runs of this step (never one a step shows).
+      const keep = settings.historyKeep || 3;
+      const shown = new Set(Object.values(p!.steps).map((x) => x?.lastRun));
+      const mine = runs.filter((x) => x.projectId === projectId && x.stepId === stepId && x.status !== 'running');
+      const drop = new Set(mine.slice(keep).filter((x) => !shown.has(x.id)).map((x) => x.id));
+      if (drop.size) runs = runs.filter((x) => !drop.has(x.id));
       line(status === 'done' ? 'Finished (exit 0)' : `Finished with exit ${exit}`);
       emit('run:done', { jobId, stepId, status, exit });
       const rest = queue.slice(1);
@@ -510,10 +566,21 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
         p.params.s2 = next;
         if (changed) markStale(p, 's2'); // regions feed define_roi (step 02) onwards; the method is a view setting
       } else if (stepId === 's4') {
-        const next = params as Project['params']['s4'];
-        const changed = next.ionMode !== p.params.s4.ionMode;
+        const next = { ...(params as Project['params']['s4']) };
+        const bad = checkParams('s4', next as unknown as Record<string, unknown>);
+        if (bad) return fail(bad);
+        const all = ADDUCTS[next.ionMode];
+        next.adducts = (next.adducts ?? []).filter((a) => all.includes(a));
+        if (next.adducts.length === all.length) next.adducts = [];
+        const changed = JSON.stringify(stepParamsOf({ s4: next }, 's4')) !== JSON.stringify(stepParamsOf(p.params, 's4'));
         p.params.s4 = next;
-        if (changed) markStale(p, 's1');
+        if (changed) markStale(p, 's4'); // workers alone change nothing
+      } else if (stepId === 's3' || stepId === 's5' || stepId === 's6') {
+        const bad = checkParams(stepId, params as Record<string, unknown>);
+        if (bad) return fail(bad);
+        const changed = JSON.stringify(params) !== JSON.stringify(p.params[stepId]);
+        (p.params as unknown as Record<string, unknown>)[stepId] = clone(params);
+        if (changed) markStale(p, stepId);
       }
       settle(p);
       return later(p);
@@ -528,6 +595,37 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
       job = { id, projectId, timers: [], current: null };
       setTimeout(() => runQueue(projectId, queue), 0);
       return later(id, 10);
+    },
+    StepHistory: (projectId, stepId) => {
+      const p = findP(projectId);
+      if (!p) return fail(err('This project no longer exists.', projectId));
+      const cur = p.steps[stepId]?.lastRun;
+      const now = stepParamsOf(p.params, stepId);
+      const out: HistoryEntry[] = runs.filter((r) => r.projectId === projectId && r.stepId === stepId && r.status !== 'running')
+        .map((r) => ({ runId: r.id, started: r.started, status: r.status, durationSec: r.durationSec, current: r.id === cur, changed: diffParams(stepParamsOf(r.params, stepId), now, stepId) }));
+      return later(out, 120);
+    },
+    RestoreRun: (projectId, runId) => {
+      const p = findP(projectId);
+      const r = runs.find((x) => x.id === runId);
+      if (!p || !r) return fail(err('This run is no longer kept.', runId));
+      if (job?.projectId === projectId) return fail(err('Parameters cannot change while a step is running.', 'mock: job running'));
+      if (r.status !== 'done' && r.status !== 'insufficient') return fail(err('Only runs that finished can be restored.', r.status));
+      const step = r.stepId;
+      const src = r.params as Partial<Project['params']> | undefined;
+      if (src) {
+        if (step === 's4' && src.s4) p.params.s4 = { ...p.params.s4, ...clone(src.s4), workers: p.params.s4.workers };
+        else if (step === 's2' && src.s2) p.params.s2 = { ...clone(src.s2), method: p.params.s2.method };
+        else if (step === 's3' || step === 's5' || step === 's6') (p.params as unknown as Record<string, unknown>)[step] = clone(src[step]) ?? clone({ s3: DEFAULT_S3, s5: DEFAULT_S5, s6: DEFAULT_S6 }[step]);
+      }
+      let status: StepStatus = r.status;
+      for (const id of STEP_IDS.slice(0, STEP_IDS.indexOf(step))) {
+        if (src && diffParams(stepParamsOf(src, id), stepParamsOf(p.params, id), id).length) status = 'stale';
+      }
+      markStale(p, step);
+      p.steps[step] = { status, lastRun: runId, exit: r.exit ?? 0, note: r.status === 'insufficient' ? 'INSUFFICIENT_FEATURES' : undefined };
+      settle(p);
+      return later(p, 120);
     },
     StopRun: (jobId) => {
       if (!job || job.id !== jobId) return later(undefined);
@@ -692,9 +790,27 @@ pipeline <- list(
   vector_library = "C:/MSI2Function/reference/2026.12.1/vector_library",
   evidence = list(hmdb_pathways = "C:/MSI2Function/reference/2026.12.1/pathways/hmdb_pathways.tsv", reactome_mapping = "C:/MSI2Function/reference/2026.12.1/pathways/hmdb_reactome.tsv", output_dir = file.path(work, "evidence")),
   resources = NULL,
-  mfc_output_dir = file.path(work, "mfc")
+${mockParamsR(p)}  mfc_output_dir = file.path(work, "mfc")
 )
 `;
   const calls = steps.map((st) => (steps.length > 1 ? `\n# Step ${st.slice(1)}\n` : '\n') + `res <- msidataset::run_pipeline(pipeline, to = "${STEP_TO_MOCK[st]}", cache_dir = cache_dir)\n`).join('');
   return { name: steps.length === 1 ? STEP_FILE[steps[0]] : 'pipeline.R', code: head + calls, source: ran ? 'run' : 'draft' };
+}
+
+/** params = list(...) as Go runner.pipelineR writes it (config$params of msidataset 0.2.1.9002). */
+function mockParamsR(p: Project): string {
+  const num = (v: number) => (Number.isInteger(v) ? `${v}L` : String(v));
+  const s3 = p.params.s3 ?? DEFAULT_S3, s4 = p.params.s4, s5 = p.params.s5 ?? DEFAULT_S5, s6 = p.params.s6 ?? DEFAULT_S6;
+  const rows = [
+    `de = list(log2fc = ${num(s3.log2fc)}, fdr = ${num(s3.fdr)}, p_adjust = "${s3.pAdjust}", tile_pixels = ${num(s3.tilePixels)}, region_min_pixels = ${num(s3.regionMinPixels)})`,
+    `pseudo_ms2 = list(min_rho = ${num(s4.minRho)}, min_mz_gap = ${num(s4.minMzGap)})`,
+    `spectral = list(precursor_ppm = ${num(s4.precursorPpm)}, fragment_ppm = ${num(s4.fragmentPpm)}, min_matched_peaks = ${num(s4.minMatchedPeaks)})`,
+  ];
+  if (s4.adducts?.length) rows.push(`adducts = c(${s4.adducts.map((a) => JSON.stringify(a)).join(', ')})`);
+  if (JSON.stringify(s5) !== JSON.stringify(DEFAULT_S5)) {
+    const w = s5.weights;
+    rows.push(`mfc = list(\n      ms1_ppm = ${num(s5.ms1Ppm)},\n      min_priority_score = ${num(s5.minPriorityScore)},\n      weights = list(pseudo = ${num(w.pseudo)}, ms1 = ${num(w.ms1)}, spatial = ${num(w.spatial)}, cluster = ${num(w.cluster)})\n    )`);
+  }
+  rows.push(`modules = list(k_min = ${num(s6.kMin)}, k_max = ${num(s6.kMax)}${s6.kMode === 'fixed' ? `, k = ${num(s6.k)}` : ''}, min_module_size = ${num(s6.minModuleSize)})`);
+  return `  params = list(\n    ${rows.join(',\n    ')}\n  ),\n`;
 }

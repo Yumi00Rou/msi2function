@@ -78,6 +78,7 @@ func Load(file string) (Settings, error) {
 		s.ReferenceSource = d.ReferenceSource
 	}
 	s.Theme = normTheme(s.Theme)
+	s.HistoryKeep = clampKeep(s.HistoryKeep)
 	return s, nil
 }
 
@@ -96,6 +97,7 @@ func Save(file string, s Settings) error {
 		s.Workers = Defaults().Workers
 	}
 	s.Theme = normTheme(s.Theme)
+	s.HistoryKeep = clampKeep(s.HistoryKeep)
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err
 	}
@@ -108,4 +110,15 @@ func normTheme(t string) string {
 		return t
 	}
 	return "system"
+}
+
+// clampKeep keeps historyKeep in 1..20 (0 = not set: the default, 3).
+func clampKeep(n int) int {
+	switch {
+	case n <= 0:
+		return 0
+	case n > 20:
+		return 20
+	}
+	return n
 }

@@ -12,6 +12,8 @@ import { ToolFrame, useDemoDefaults, useToolRun } from './ToolFrame';
 import type { IonResult } from './IonImageTool';
 import { sticks } from './SpectrumTool';
 import { toolText } from './text';
+import { useUndoable } from '../../hooks/useUndoable';
+import { UndoButtons } from '../workflow/StepTitleTools';
 
 type RoiStat = {
   name: string;
@@ -49,6 +51,11 @@ export function RoiTool() {
   }, [demo]); // eslint-disable-line react-hooks/exhaustive-deps
   const spec = useRef<PlotHandle>(null);
   const mzOk = Number(mz) > 0;
+  // Undo / redo of ROI drawing, renaming and deleting (spec v4 §4.1).
+  const u = useUndoable<Roi[]>(rois, (v) => saveRois(v));
+  const nameStart = useRef<Roi[] | null>(null);
+  const { clear } = u;
+  useEffect(() => clear(), [ds?.path, clear]);
 
   const showImage = async () => {
     const r = await run<IonResult>('ion_image', { mz: [Number(mz)], tol: 10, unit: 'ppm', normalize: 'tic', upper: 0.99 });
@@ -64,7 +71,7 @@ export function RoiTool() {
   const add = (shape: RoiShape) => {
     const n = rois.length + 1;
     const id = `roi-${Date.now().toString(36)}`;
-    saveRois([...rois, { id, name: `ROI ${n}`, color: catColor(rois.length), shape }]);
+    void u.commit([...rois, { id, name: `ROI ${n}`, color: catColor(rois.length), shape }]);
     setSel(id);
   };
 
@@ -84,10 +91,14 @@ export function RoiTool() {
         </span>
       </label>
       <div className="fl"><span>{tt.draw}</span>
-        <span className="seg" role="group" aria-label={tt.draw}>
-          {modes.map((m) => (
-            <button key={m.v} className={mode === m.v ? 'on' : ''} aria-pressed={mode === m.v} title={m.label} aria-label={m.label} onClick={() => setMode(m.v)} style={{ display: 'inline-flex', alignItems: 'center' }}>{m.icon}</button>
-          ))}
+        <span className="flex items-center gap-1">
+          <span className="seg" role="group" aria-label={tt.draw}>
+            {modes.map((m) => (
+              <button key={m.v} className={mode === m.v ? 'on' : ''} aria-pressed={mode === m.v} title={m.label} aria-label={m.label} onClick={() => setMode(m.v)} style={{ display: 'inline-flex', alignItems: 'center' }}>{m.icon}</button>
+            ))}
+          </span>
+          <span style={{ flex: '1 1 auto' }} />
+          <UndoButtons u={u} />
         </span>
       </div>
       <div className="fl"><span>{tt.rois}</span>
@@ -95,8 +106,10 @@ export function RoiTool() {
         {rois.map((r) => (
           <span key={r.id} className={`roi-row ${sel === r.id ? 'on' : ''}`}>
             <i style={{ background: r.color }} />
-            <input className="fld" aria-label={tt.roiName} value={r.name} onFocus={() => setSel(r.id)} onChange={(e) => saveRois(rois.map((x) => (x.id === r.id ? { ...x, name: e.target.value } : x)))} />
-            <button className="ibtn del" title={tt.delRoi} aria-label={`${tt.delRoi} · ${r.name}`} onClick={() => saveRois(rois.filter((x) => x.id !== r.id))}><Trash2 /></button>
+            <input className="fld" aria-label={tt.roiName} value={r.name} onFocus={() => { setSel(r.id); nameStart.current = rois; }}
+              onBlur={() => { if (nameStart.current) u.record(nameStart.current); nameStart.current = null; }}
+              onChange={(e) => saveRois(rois.map((x) => (x.id === r.id ? { ...x, name: e.target.value } : x)))} />
+            <button className="ibtn del" title={tt.delRoi} aria-label={`${tt.delRoi} · ${r.name}`} onClick={() => void u.commit(rois.filter((x) => x.id !== r.id))}><Trash2 /></button>
           </span>
         ))}
       </div>
@@ -107,6 +120,7 @@ export function RoiTool() {
   );
 
   return (
+    <div className="undo-scope" tabIndex={-1} onKeyDown={u.onKeyDown}>
     <ToolFrame
       title={tt.t_roi}
       params={params}
@@ -161,5 +175,6 @@ export function RoiTool() {
         </>
       )}
     </ToolFrame>
+    </div>
   );
 }

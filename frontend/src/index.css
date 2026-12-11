@@ -695,3 +695,32 @@ a {
   .shiny-card .shiny-err { text-align: left; white-space: nowrap; max-width: 100%; }
   .tool-empty { display: flex; align-items: center; justify-content: center; min-height: 280px; }
 }
+
+/* Step 03-06 parameter groups, undo / history title tools (spec v4 sections 3-4) */
+@layer components {
+  .pgroup { margin: 0 0 12px; }
+  .pgroup-h { display: flex; align-items: center; gap: 6px; padding: 4px 0 12px; border: 0; background: transparent; color: var(--color-ink-3); font-size: 12px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; }
+  button.pgroup-h { cursor: pointer; }
+  button.pgroup-h:hover { color: var(--color-ink); }
+  .pgroup-h svg { width: 14px; height: 14px; transition: transform .15s; }
+  .pgroup-h svg.rot { transform: rotate(90deg); }
+  .pgroup.adv { border-top: 1px solid var(--color-line-2); padding-top: 10px; }
+  .perr { font-size: 12px; color: var(--color-err); }
+  .pnote { margin: 0 0 14px; font-size: 12.5px; line-height: 1.55; color: var(--color-mute); max-width: 560px; }
+  .pchk { display: inline-flex; align-items: center; gap: 6px; color: var(--color-ink); font-size: 13px; cursor: pointer; }
+  .pweights { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px 16px; max-width: 600px; }
+  .pweights .fld.num { width: 100%; }
+  .step-tools { display: inline-flex; align-items: center; gap: 2px; align-self: flex-end; }
+  .step-tools .ibtn.on { background: var(--color-side); color: var(--color-ink); }
+  .wf-detail:focus, .undo-scope:focus { outline: none; }
+  .hist-pop { top: 38px; right: 0; width: 400px; padding: 0; z-index: 30; }
+  .hist-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 12px 14px 10px; border-bottom: 1px solid var(--color-line-2); font-size: 13px; }
+  .hist-h .mut { font-size: 12px; }
+  .hist-empty { padding: 16px 14px; font-size: 13px; }
+  .hist-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--color-hov); font-size: 12.5px; }
+  .hist-row:last-child { border-bottom: 0; }
+  .hist-row.cur { background: var(--color-hl); }
+  .hist-row .st { font-size: 12px; }
+  .hist-ch { display: flex; flex-direction: column; gap: 2px; color: var(--color-ink-2); }
+  .hist-ask { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--color-side); }
+}

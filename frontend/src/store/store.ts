@@ -30,6 +30,11 @@ import {
   type ToolPhase,
 } from '../api/types';
 import { translator, type Lang, type T } from '../i18n';
+import { DEFAULT_S3, DEFAULT_S4, DEFAULT_S5, DEFAULT_S6 } from '../api/types';
+import type { UndoStacks } from '../hooks/useUndoable';
+
+/** Parameter steps saved with SaveParams besides s2 (step 03–06 panels). */
+export type NumStep = 's3' | 's4' | 's5' | 's6';
 
 /** Only Hugging Face URLs get the token (mirrors Go hftoken.IsHFURL). */
 export function isHFURL(u: string): boolean {
@@ -134,6 +139,8 @@ export interface AppState {
   regions: Record<string, RegionsInfo>;
   /** Project whose step-02 segmentation is running in the Tools worker (null = none). */
   regionSeg: string | null;
+  /** Undo / redo stacks of the step panels, key `${projectId}:${stepId}` (cleared when the project closes or changes). */
+  undo: Record<string, UndoStacks<unknown>>;
 }
 
 export const LOG_LIMIT = 2000;
@@ -196,6 +203,7 @@ export class AppStore {
     tResults: {},
     regions: {},
     regionSeg: null,
+    undo: {},
   };
 
   private listeners = new Set<() => void>();
@@ -395,8 +403,15 @@ export class AppStore {
   /** Without the reference pack, "Run all" runs the steps that do not need it (01–03). */
   runAllList(p: Project): StepId[] {
     const ref = !!this.tool('ref')?.installed;
-    // Run all = every step in order (the per-step tick boxes are gone).
-    return STEP_IDS.filter((id) => p.steps[id]?.status !== 'done' && (ref || !this.needsRef(id)));
+    // Run all starts at the first step that is not done (the first Outdated one after a
+    // change); the done and valid steps before it are not run again.
+    const i = STEP_IDS.findIndex((id) => p.steps[id]?.status !== 'done');
+    return i < 0 ? [] : STEP_IDS.slice(i).filter((id) => ref || !this.needsRef(id));
+  }
+
+  /** First Outdated step of a project (null = none). */
+  firstStale(p: Project): StepId | null {
+    return STEP_IDS.find((id) => p.steps[id]?.status === 'stale') ?? null;
   }
 
   toast(text: string, opts: { error?: boolean; action?: Toast['action']; ms?: number } = {}) {
@@ -425,6 +440,7 @@ export class AppStore {
     if (lr) void this.loadRunLog(lr);
   }
   openStep(projectId: string, id: StepId) {
+    if (projectId !== this.state.currentId) this.set({ undo: {} });
     this.set((s) => ({ currentId: projectId, selStep: { ...s.selStep, [projectId]: id } }));
     this.go('workflow');
     this.set({ wfProject: true });
@@ -437,6 +453,7 @@ export class AppStore {
   openProject(id: string, page?: PageId) {
     const p = this.state.projects.find((x) => x.id === id);
     if (!p) return;
+    if (id !== this.state.currentId) this.set({ undo: {} });
     this.set({ currentId: id, projMenu: false, palette: false });
     if (page) this.go(page);
     this.set({ wfProject: true });
@@ -580,7 +597,7 @@ export class AppStore {
 
   /** Workflow overview (project cards). The open project and a running job are kept. */
   closeProject() {
-    this.set({ projMenu: false });
+    this.set({ projMenu: false, undo: {} });
     this.go('workflow');
   }
   async chooseFolder(title: string): Promise<string> {
@@ -629,6 +646,7 @@ export class AppStore {
           projects,
           runs: s.runs.filter((r) => r.projectId !== id),
           currentId: s.currentId === id ? (projects[0]?.id ?? null) : s.currentId,
+          undo: s.currentId === id ? {} : s.undo,
           projPick: null,
           dialog: null,
         };
@@ -677,6 +695,7 @@ export class AppStore {
       const next = await api.ImportLabels(p.id);
       if (JSON.stringify(next.labels) === JSON.stringify(p.labels)) return; // dialog cancelled
       this.regionsChanged(next);
+      this.clearUndo(p.id, 's2');
       if (next.labels) this.toast(this.t('toLabels', { f: next.labels.source ?? next.labels.file.replace(/^(data|regions)\//, ''), n: next.labels.regions.length }));
     } catch (e) {
       this.fail(e);
@@ -711,6 +730,7 @@ export class AppStore {
     try {
       const next = await api.SegmentProject(p.id, params);
       this.regionsChanged(next);
+      this.clearUndo(p.id, 's2');
       this.toast(this.t('toSegmented', { n: next.labels?.regions.length ?? 0 }));
     } catch (e) {
       this.fail(e);
@@ -735,6 +755,7 @@ export class AppStore {
     if (!p) return false;
     try {
       this.regionsChanged(await api.SetRegionEdits(p.id, edits));
+      this.recordUndo(p);
       return true;
     } catch (e) {
       this.fail(e);
@@ -762,6 +783,7 @@ export class AppStore {
     try {
       const next = await api.ToolsSendSegmentation(pid, params, result);
       this.regionsChanged(next);
+      this.clearUndo(pid, 's2');
       this.toast(this.t('toSentSeg', { p: next.name }), { action: { label: this.t('openStep2'), run: () => this.openStep(pid, 's2') } });
     } catch (e) {
       this.fail(e);
@@ -775,11 +797,20 @@ export class AppStore {
     try {
       const next = await api.SaveParams(p.id, step, params);
       this.replaceProject(next);
-      if (staleAll) this.set((s) => ({ staleWarn: { ...s.staleWarn, [p.id]: true } }));
+      this.recordUndo(p);
+      const newlyStale = STEP_IDS.some((id) => next.steps[id]?.status === 'stale' && p.steps[id]?.status !== 'stale');
+      if (staleAll || newlyStale) this.set((s) => ({ staleWarn: { ...s.staleWarn, [p.id]: true } }));
       if (msg) this.toast(msg);
+      return true;
     } catch (e) {
       this.fail(e);
+      return false;
     }
+  }
+  /** Steps 03–06 (s4 through saveS4 for the ion-mode message). */
+  saveStep<K extends NumStep>(step: K, v: ProjectParams[K]) {
+    if (step === 's4') return this.saveS4(v as ProjectParams['s4']);
+    return this.saveParams(step, v, false);
   }
   async saveRegions(s2: ProjectParams['s2']) {
     const p = this.current;
@@ -787,13 +818,13 @@ export class AppStore {
     const names = p.labels?.regions.map((r) => r.name) ?? [];
     const next = { ...s2, exclude: names.filter((n) => n !== s2.reference && n !== s2.comparison) };
     const changed = JSON.stringify(next) !== JSON.stringify(p.params.s2);
-    await this.saveParams('s2', next, changed && this.hasResults(p), changed ? this.t('regionsChanged') : undefined);
+    return this.saveParams('s2', next, changed && this.hasResults(p), changed ? this.t('regionsChanged') : undefined);
   }
   async saveS4(s4: ProjectParams['s4']) {
     const p = this.current;
     if (!p) return;
     const ionChanged = s4.ionMode !== p.params.s4.ionMode;
-    await this.saveParams('s4', s4, ionChanged && this.hasResults(p), ionChanged ? this.t('ionChanged') : undefined);
+    return this.saveParams('s4', s4, ionChanged && this.hasResults(p), ionChanged ? this.t('ionChanged') : undefined);
   }
   async togglePlan(id: StepId) {
     const p = this.current;
@@ -804,12 +835,95 @@ export class AppStore {
   async resetParams(step: StepId) {
     const p = this.current;
     if (!p) return;
-    if (step === 's4') await this.saveS4({ ionMode: 'negative', workers: this.state.settings.workers || 4 });
+    let ok: boolean | undefined = true;
+    if (step === 's4') ok = await this.saveS4({ ...DEFAULT_S4, ionMode: p.data?.polarity ?? 'negative', workers: this.state.settings.workers || 4 });
+    else if (step === 's3') ok = await this.saveStep('s3', DEFAULT_S3);
+    else if (step === 's5') ok = await this.saveStep('s5', DEFAULT_S5);
+    else if (step === 's6') ok = await this.saveStep('s6', DEFAULT_S6);
     else if (step === 's2' && p.labels) {
       const r = p.labels.regions;
-      await this.saveRegions({ reference: r[0]?.name ?? '', comparison: r[1]?.name ?? '', exclude: [] });
+      ok = await this.saveRegions({ reference: r[0]?.name ?? '', comparison: r[1]?.name ?? '', exclude: [] });
     }
-    this.toast(this.t('toReset'));
+    if (ok) this.toast(this.t('toReset'));
+  }
+
+  // ---------------------------------------------------------------- undo (spec v4 §4.1)
+  private noRecord = false;
+  /** What the undo stack of a step panel holds: the parameters that panel edits. */
+  stepSnap(p: Project, step: StepId): unknown {
+    const { reference, comparison } = p.params.s2;
+    switch (step) {
+      case 's2': return { reference, comparison, edits: p.labels?.edits ?? [] };
+      case 's3': return { reference, comparison, s3: p.params.s3 };
+      case 's4': case 's5': case 's6': return p.params[step];
+      default: return null;
+    }
+  }
+  /** Applies an undo / redo snapshot of a step panel (not recorded itself). */
+  async restoreSnap(step: StepId, snap: unknown): Promise<boolean> {
+    const p = this.current;
+    if (!p || snap == null || this.state.job?.projectId === p.id) return false;
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    this.noRecord = true;
+    try {
+      const v = snap as { reference?: string; comparison?: string; edits?: RegionEdit[]; s3?: ProjectParams['s3'] };
+      if (step === 's2' && v.edits && !same(v.edits, p.labels?.edits ?? [])) {
+        if (!(await this.setRegionEdits(v.edits))) return false;
+      }
+      if (step === 's2' || step === 's3') {
+        const cur = this.current!.params.s2;
+        if (v.reference !== cur.reference || v.comparison !== cur.comparison) {
+          if (!(await this.saveRegions({ ...cur, reference: v.reference ?? '', comparison: v.comparison ?? '' }))) return false;
+        }
+        if (step === 's3' && v.s3 && !same(v.s3, this.current!.params.s3)) return !!(await this.saveStep('s3', v.s3));
+        return true;
+      }
+      if (step === 's4' || step === 's5' || step === 's6') return !!(await this.saveStep(step, snap as never));
+      return false;
+    } finally {
+      this.noRecord = false;
+    }
+  }
+  /** After a change made while `before` was current: push its snapshot for the open step. */
+  private recordUndo(before: Project) {
+    const after = this.state.projects.find((x) => x.id === before.id);
+    if (this.noRecord || !after) return;
+    const step = this.selectedStep(before.id);
+    const a = this.stepSnap(before, step), b = this.stepSnap(after, step);
+    if (a == null || JSON.stringify(a) === JSON.stringify(b)) return;
+    const key = `${before.id}:${step}`;
+    this.set((s) => {
+      const st = s.undo[key] ?? { past: [], future: [] };
+      return { undo: { ...s.undo, [key]: { past: [...st.past, a].slice(-50), future: [] } } };
+    });
+  }
+  setUndo(key: string, st: UndoStacks<unknown>) {
+    this.set((s) => ({ undo: { ...s.undo, [key]: st } }));
+  }
+  clearUndo(pid: string, step: StepId) {
+    this.set((s) => {
+      const undo = { ...s.undo };
+      delete undo[`${pid}:${step}`];
+      return { undo };
+    });
+  }
+
+  // ---------------------------------------------------------------- run history (spec v4 §4.2)
+  async restoreRun(runId: string): Promise<boolean> {
+    const p = this.current;
+    if (!p) return false;
+    try {
+      const next = await api.RestoreRun(p.id, runId);
+      this.replaceProject(next);
+      if (STEP_IDS.some((id) => next.steps[id]?.status === 'stale')) this.set((s) => ({ staleWarn: { ...s.staleWarn, [p.id]: true } }));
+      const lr = next.steps[this.selectedStep(p.id)]?.lastRun;
+      if (lr) void this.loadRunLog(lr);
+      this.toast(this.t('toRunRestored', { r: runId }));
+      return true;
+    } catch (e) {
+      this.fail(e);
+      return false;
+    }
   }
   private hasResults(p: Project) {
     return STEP_IDS.some((id) => ['done', 'insufficient', 'stale', 'failed', 'stopped'].includes(p.steps[id]?.status ?? ''));
@@ -838,11 +952,10 @@ export class AppStore {
       this.fail(e);
     }
   }
-  runAll(fromStart = false) {
+  runAll() {
     const p = this.current;
     if (!p) return;
-    const list = fromStart ? [...STEP_IDS] : this.runAllList(p);
-    return this.runSteps(list);
+    return this.runSteps(this.runAllList(p));
   }
   async stopRun() {
     const job = this.state.job;

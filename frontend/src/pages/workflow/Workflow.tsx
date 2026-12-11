@@ -10,6 +10,7 @@ import { LogPanel } from '../../components/LogPanel';
 import { RCode } from '../../components/RCode';
 import { ParamFields } from './ParamPanel';
 import { RegionsPanel } from './RegionsPanel';
+import { StepTitleTools, useStepUndo } from './StepTitleTools';
 import { StepResult, useResult } from './StepResult';
 import type { Manifest } from '../../api/types';
 
@@ -353,6 +354,8 @@ export function Workflow() {
   useEffect(() => {
     if (lastRun) void store.loadRunLog(lastRun);
   }, [lastRun]);
+  const stRan = !!p && ['done', 'insufficient'].includes(store.stepStatus(p, step));
+  const u = useStepUndo(p, step, !p || (!!s.job && s.job.projectId === p.id) || (stRan && !editing[`${p.id}:${step}`]));
 
   if (!p || !s.wfProject) return <ProjectPicker />;
 
@@ -364,10 +367,11 @@ export function Workflow() {
   const readOnly = ran && !editing[ekey];
   const runBlocker = store.blocker(p, step);
   const isDone = ['done', 'stale', 'failed', 'insufficient', 'stopped'].includes(st);
-  const stale = s.staleWarn[p.id] && STEP_IDS.some((id) => p.steps[id]?.status === 'stale');
+  const firstStale = store.firstStale(p);
+  const stale = s.staleWarn[p.id] && !!firstStale;
   const logLines = job ? s.jobLog : lastRun ? (s.runLogs[lastRun] ?? []) : [];
   const mac = s.env?.platform === 'darwin';
-  const allList = STEP_IDS.filter((id) => p.steps[id]?.status !== 'done');
+  const allList = store.runAllList(p);
   const allBlocker = allList.length ? store.blocker(p, allList[0], { allowBlocked: true }) : t('allDone');
   const openRes = resOpen[ekey] ?? hasResult;
   const fullScript = async () => {
@@ -391,7 +395,7 @@ export function Workflow() {
         {job ? (
           <button className="btn" onClick={() => void store.stopRun()}><Square />{t('stop')}</button>
         ) : (
-          <button className="btn" disabled={!!allBlocker} title={allBlocker && allBlocker !== 'busy' ? allBlocker : `${t('runAll')} (${mac ? '⇧⌘R' : 'Ctrl F5'})`} onClick={() => void store.runAll()}><Play />{t('runAll')}</button>
+          <button className="btn" disabled={!!allBlocker} title={allBlocker && allBlocker !== 'busy' ? allBlocker : `${allList.length < STEP_IDS.length ? t('runFromN', { n: stepNo(allList[0]) }) : t('runAll')} (${mac ? '⇧⌘R' : 'Ctrl F5'})`} onClick={() => void store.runAll()}><Play />{t('runAll')}</button>
         )}
         <button className="ibtn" disabled={dl || !p.data} title={p.data ? t('dlPipelineT') : t('ntNeedData')} aria-label={t('dlPipelineT')} onClick={() => void fullScript()}><FileCode2 /></button>
       </div>
@@ -400,17 +404,19 @@ export function Workflow() {
 
       {stale && (
         <div className="note" style={{ margin: 0, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 }} role="status">
-          <span style={{ flex: '1 1 300px' }}>{t('staleWarn')}</span>
-          <button className="btn" disabled={!!s.job || !!store.blocker(p, 's1')} onClick={() => void store.runAll(true)}>{t('rerunFrom01')}</button>
+          <span style={{ flex: '1 1 300px' }}>{t('staleWarn', { n: stepNo(firstStale!) })}</span>
+          <button className="btn" disabled={!!allBlocker} onClick={() => void store.runAll()}>{t('runFromN', { n: stepNo(allList[0] ?? firstStale!) })}</button>
         </div>
       )}
 
-      <section className="wf-detail" aria-label={t(step)}>
+      <section className="wf-detail" aria-label={t(step)} tabIndex={-1} onKeyDown={u.onKeyDown}>
         <div className="wf-detail-h">
           <div className="min-w-0">
             <div className="eyebrow">{t('step')} {stepNo(step)}</div>
             <h1>{t(step)}<Status status={st} t={t} /></h1>
           </div>
+          <span style={{ flex: '1 1 auto' }} />
+          <StepTitleTools p={p} step={step} u={u} />
           <span title={runBlocker && runBlocker !== 'busy' ? runBlocker : mac ? '⌘R' : 'F5'}>
             <button className="btn p" disabled={!!runBlocker} onClick={() => void store.runSteps([step])}>
               <Play />{st === 'running' ? t('st_running') : isDone ? t('rerunStep') : t('runStep')}

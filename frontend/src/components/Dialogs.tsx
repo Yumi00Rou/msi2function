@@ -185,6 +185,11 @@ function PrefsDialog() {
               <label className="fl" style={{ maxWidth: 260 }}><span>{t('defWorkers')}</span>
                 <input className="fld" type="number" min={1} max={64} value={st.workers} onChange={(e) => save({ workers: Math.max(1, Number(e.target.value) || 1) })} />
               </label>
+              <label className="fl" style={{ maxWidth: 420 }}><span>{t('historyKeep')}</span>
+                <input className="fld" type="number" min={1} max={20} step={1} style={{ maxWidth: 120 }} value={st.historyKeep || 3}
+                  onChange={(e) => save({ historyKeep: Math.min(20, Math.max(1, Math.round(Number(e.target.value)) || 3)) })} />
+                <span className="mut" style={{ fontSize: 12 }}>{t('historyKeepHint')}</span>
+              </label>
               <div className="fl"><span>{t('refSource')}</span>
                 <span className="flex gap-1.5">
                   <input className="fld" value={refSrc} placeholder={t('notSet')} onChange={(e) => setRefSrc(e.target.value)} onBlur={() => refSrc.trim() !== (st.referenceSource ?? '') && save({ referenceSource: refSrc.trim() })} />
