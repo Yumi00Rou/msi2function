@@ -41,6 +41,7 @@ handle <- function(id, cmd, p) {
            ion_mode = DS$ion_mode, pixel_size = DS$pixel_size, centroided = DS$centroided)
     },
     ion_image = { need(); mt_ion_image(DS, as.numeric(unlist(p$mz)), p$tol, p$unit, p$normalize, p$upper) },
+    tic_image = { need(); mt_tic_image(DS, p$upper %||% 0.99) },
     mean_spectrum = { need(); mt_mean_spectrum(DS, if (length(p$cells)) cells_of(p$cells) else NULL, p$n_peaks %||% 200) },
     segment = { need(); mt_segment(DS, p$method, as.integer(p$k), as.integer(p$seed), r = p$r %||% 1, s = p$s %||% 3) },
     roi_stats = {

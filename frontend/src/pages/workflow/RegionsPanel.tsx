@@ -6,6 +6,7 @@ import { useApp } from '../../store/useStore';
 import { Bar, Seg, Status } from '../../components/ui';
 import { SegParamFields, SegResultView, segForm, segParams, segValid, type SegForm, type SegResult } from '../tools/SegmentTool';
 import { toolText } from '../tools/text';
+import { HEPane } from './HEPane';
 
 const pct = (x: number) => `${(x * 100).toFixed(x > 0 && x < 0.1 ? 1 : 0)} %`;
 
@@ -184,9 +185,8 @@ export function RegionsPanel({ p }: { p: Project }) {
       </div>
       {method === 'segmentation' && <SegmentationPane p={p} />}
       {method === 'import' && <ImportPane p={p} />}
-      {/* Extension point: H&E registration (later update) renders its pane here and,
-          like the other methods, ends by writing labels through the Go backend. */}
-      {method === 'he' && <div className="msg" role="note">{t('heSoon')}</div>}
+      {/* H&E registration: HEPane ends, like the other methods, by writing labels through Go (HEApply). */}
+      {method === 'he' && <HEPane p={p} />}
       {p.labels ? <RegionTable p={p} /> : <div className="mut" style={{ padding: '8px 21px 22px' }}>{t('noLabels')}</div>}
     </div>
   );

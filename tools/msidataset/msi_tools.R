@@ -145,6 +145,18 @@ mt_ion_image <- function(ds, mz, tol = 10, unit = "ppm", normalize = "none", upp
 }
 # ---- end
 
+# ---- fn: mt_tic_image ----
+# Total ion current image (same shape as mt_ion_image, one layer with mz = NULL),
+# e.g. for the H&E registration of step 02.
+mt_tic_image <- function(ds, upper = 0.99) {
+  v <- ds$tic
+  nz <- v[v > 0]
+  hi <- if (length(nz)) as.numeric(stats::quantile(nz, upper, names = FALSE)) else 1
+  list(width = ds$width, height = ds$height, pixel_size = ds$pixel_size,
+       layers = list(list(mz = NULL, values = mt_grid(ds, v), lo = 0, hi = if (hi > 0) hi else 1, max = max(v))))
+}
+# ---- end
+
 # ---- fn: mt_mean_spectrum ----
 # Mean of the aligned peak matrix over all pixels or over the given grid cells,
 # returned as stick spectrum plus the strongest peaks.

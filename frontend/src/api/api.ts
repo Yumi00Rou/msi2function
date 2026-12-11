@@ -79,6 +79,7 @@ const normResult = <T,>(v: T): T => (Array.isArray(v) ? (v.map(normProject) as T
 const METHODS = [
   'ListProjects', 'GetProject', 'CreateProject', 'ToolsDemo', 'RenameProject', 'DeleteProject', 'UndoDeleteProject', 'OpenProjectFolder', 'ChooseFolder', 'StorageInfo', 'StepScript', 'PipelineScript', 'SaveTextFile', 'SaveBinaryFile', 'ToolsChooseData', 'ToolsLoad', 'ToolsCurrent', 'ToolsRun', 'ToolsCancel', 'ToolsLog', 'ToolsCode', 'ToolsLoadROIs', 'ToolsSaveROIs', 'AddData', 'ImportLabels',
   'RegionsInfo', 'SegmentProject', 'SetRegionEdits', 'ToolsMatchingProjects', 'ToolsSendSegmentation',
+  'HELoad', 'HEChooseImage', 'HESave', 'HEMsiImage', 'HEAutoStatus', 'HEAuto', 'HECancelAuto', 'HEImportGeoJSON', 'HEApply',
   'ExportBegin', 'ExportFigure', 'ExportFinish', 'ExportCancel', 'ExportChooseZip', 'ShowPath', 'SaveFigurePDF', 'SaveTable',
   'SaveParams', 'RunSteps', 'StepHistory', 'RestoreRun', 'StopRun', 'ListTools', 'InstallTool', 'UninstallTool', 'CancelToolJob', 'ChooseReferencePack', 'DiskUsage', 'HFTokenStatus', 'SaveHFToken', 'ShinyList', 'ShinyInstall', 'ShinyStart', 'ShinyStop', 'ShinyLog',
   'ListRuns', 'GetRunLog', 'GetResult', 'GetSettings', 'SaveSettings', 'Env',

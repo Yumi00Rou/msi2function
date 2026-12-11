@@ -56,7 +56,7 @@ export interface Region {
   color?: string;
 }
 
-/** Step 02: how regions are defined. 'he' = H&E registration (later update). */
+/** Step 02: how regions are defined. 'he' = H&E registration. */
 export type RegionMethod = 'segmentation' | 'import' | 'he';
 
 /** One region edit; applied in order on top of the raw labels (undo = drop the last). */
@@ -91,6 +91,47 @@ export interface RegionsInfo {
   segmentation: { params: SegParams; result: unknown } | null;
 }
 
+// ---- Step 02 H&E registration (Go internal/he, registration.json; CONTRACT §8) ----
+/** Affine MSI grid (x - xmin, y - ymin; pixel centres) → original H&E (u, v): u = a·x + b·y + c, v = d·x + e·y + f. */
+export type Affine = [[number, number, number], [number, number, number]];
+export type Pt = [number, number];
+/** One landmark pair; a side is null while only the other was clicked. */
+export interface HELandmark { id: number; msi: Pt | null; he: Pt | null }
+export interface HERegion { id: string; name: string; color: string }
+/** In original H&E pixels. polygon: rings (outline, then holes); brush: points + radius. */
+export interface HEShape { id: string; region: string; kind: 'polygon' | 'brush'; rings?: Pt[][]; points?: Pt[]; radius?: number }
+export interface HEImage {
+  original: string; name: string; width: number; height: number;
+  thumb: string; thumbWidth: number; thumbHeight: number; thumbScale: number;
+  reg: string; regWidth: number; regHeight: number; regScale: number;
+}
+export interface HEAutoInfo { affine: Affine; metric: number | null; iterations: number; stop: string; tool: string; version: string; python?: string; init: boolean; msiImage?: string }
+export interface HEMsiImageRef { mz: number | null; tol?: number }
+/** The part of registration.json the panel edits (undoable). */
+export interface HEEdit {
+  landmarks: HELandmark[];
+  mode: 'landmarks' | 'auto';
+  regions: HERegion[];
+  shapes: HEShape[];
+  geojson: string;
+  msiImage: HEMsiImageRef;
+}
+export interface HERegistration extends HEEdit {
+  version: number;
+  image: HEImage | null;
+  grid: { width: number; height: number; xmin: number; ymin: number } | null;
+  affine: Affine | null;
+  rms: number | null;
+  auto: HEAutoInfo | null;
+  tool: string;
+  toolVersion: string;
+}
+export interface HEState { registration: HERegistration | null; thumb: string }
+/** values 0–1 row-major, -1 = no pixel. */
+export interface HEMsiImage { width: number; height: number; values: number[]; label: string }
+export interface HEAutoStatus { available: boolean; python?: string; simpleitk?: string; message?: string; detail?: string }
+export interface HEGeoJSON { file: string; regions: HERegion[]; shapes: HEShape[] }
+
 export interface ProjectData {
   format: 'imzml' | 'csv';
   files: string[];
@@ -103,7 +144,7 @@ export interface ProjectData {
 export interface ProjectLabels {
   file: string;
   regions: Region[];
-  method?: 'import' | 'segmentation';
+  method?: RegionMethod;
   /** Imported file name, or e.g. "kmeans · k = 4". */
   source?: string;
   /** regions/labels_raw.tsv and its regions (before edits). */
@@ -549,6 +590,22 @@ export interface Backend {
   ToolsMatchingProjects(): Promise<{ id: string; name: string }[]>;
   /** Tools Segmentation → "Send to project": the result becomes that project's step-02 regions. */
   ToolsSendSegmentation(projectId: string, params: SegParams, result: unknown): Promise<Project>;
+  /** Step 02 H&E: saved registration + thumbnail (data URL); registration null before an image is uploaded. */
+  HELoad(projectId: string): Promise<HEState>;
+  /** File dialog for the H&E (JPG / PNG / TIFF); a new image starts a new registration. Cancel = unchanged. */
+  HEChooseImage(projectId: string): Promise<HEState>;
+  /** Saves the panel's edits; Go recomputes affine / rms / tool. */
+  HESave(projectId: string, edit: HEEdit): Promise<HERegistration>;
+  /** TIC (mz null) or one ion image of the project data (Tools worker). */
+  HEMsiImage(projectId: string, mz: number | null, tol: number): Promise<HEMsiImage>;
+  HEAutoStatus(): Promise<HEAutoStatus>;
+  /** Runs tools/he/he_register.py (landmark affine as init when ≥ 3 pairs); mode becomes auto. */
+  HEAuto(projectId: string): Promise<HERegistration>;
+  HECancelAuto(): Promise<void>;
+  /** QuPath GeoJSON → regions and shapes for the panel (file "" = cancelled). */
+  HEImportGeoJSON(projectId: string): Promise<HEGeoJSON>;
+  /** Maps every data pixel centre through the affine and makes the drawn regions the step-02 regions. */
+  HEApply(projectId: string): Promise<Project>;
   /** stepId 'plan' stores the run plan ({plan: StepId[]}). Returns the project with downstream steps marked stale. */
   SaveParams(projectId: string, stepId: ParamStep | 'plan', params: unknown): Promise<Project>;
   RunSteps(projectId: string, stepIds: StepId[]): Promise<string>;

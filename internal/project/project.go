@@ -107,7 +107,7 @@ type RegionEdit struct {
 const (
 	MethodSegmentation = "segmentation"
 	MethodImport       = "import"
-	MethodHE           = "he" // H&E registration: later update
+	MethodHE           = "he" // H&E registration (internal/he, app_he.go)
 )
 
 // Labels describes the step-02 regions: one label per data pixel in File
@@ -116,7 +116,7 @@ type Labels struct {
 	File    string   `json:"file"`
 	Regions []Region `json:"regions"`
 	// Below: projects made since region methods exist (step 02 v2).
-	Method     string       `json:"method,omitempty"`     // "import" | "segmentation"
+	Method     string       `json:"method,omitempty"`     // "import" | "segmentation" | "he"
 	Source     string       `json:"source,omitempty"`     // imported file name, or e.g. "kmeans · k = 4"
 	Raw        string       `json:"raw,omitempty"`        // regions/labels_raw.tsv (before edits)
 	RawRegions []Region     `json:"rawRegions,omitempty"` // regions of Raw

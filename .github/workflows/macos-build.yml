@@ -180,8 +180,9 @@ jobs:
           lipo -create mm-arm64 mm-x64 -output "$RES/bin/micromamba"
           chmod +x "$RES/bin/micromamba"
           # run_stage.R, locks/, vendor/*.tar.gz -> copied to <data root>/tools on install;
-          # shiny/ (registry + launcher) and the read-only test data stay in Resources
-          rsync -a --exclude '*.R.bak' tools/msidataset tools/shiny "$RES/tools/"
+          # shiny/ (registry + launcher), he/ (H&E auto registration script) and the
+          # read-only test data stay in Resources
+          rsync -a --exclude '*.R.bak' tools/msidataset tools/shiny tools/he "$RES/tools/"
           rsync -a --exclude scripts demo_data "$RES/"
           du -sh "$APP"
 

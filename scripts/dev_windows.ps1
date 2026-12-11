@@ -19,6 +19,8 @@ $env:MSI2FUNCTION_DATA_ROOT = Join-Path $DevRoot 'root'
 $env:MSI2FUNCTION_RSCRIPT   = $Rscript
 $env:MSI2FUNCTION_R_LIBS    = Join-Path $DevRoot 'Rlib'               # patched msidataset 0.2.1.9002 + massdataset 0.99.3
 $env:MSI2FUNCTION_RUN_STAGE = Join-Path $Repo 'tools\msidataset\run_stage.R'
+# Python with SimpleITK + numpy for step 02 H&E auto registration (tools\he\he_register.py)
+$env:MSI2FUNCTION_PYTHON    = Join-Path $DevRoot 'pyenv\Scripts\python.exe'
 # Real reference pack (docs/REFERENCE_PACK_ZH.md), newest first: 2026.12.1 adds positive mode.
 # Without one, the empty stub (steps 01-03 only).
 $RefCandidates = @(
