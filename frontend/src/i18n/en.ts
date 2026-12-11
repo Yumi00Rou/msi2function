@@ -10,7 +10,7 @@ const en = {
   ready: 'Ready', local: 'Local · data stays here', stepRunning: '{n} is running', noProject: 'No project open',
   allProjects: 'All projects', current: 'Current', mockBadge: 'Mock data',
   // statuses (CONTRACT §2)
-  st_ready: 'Ready', st_running: 'Running', st_done: 'Done', st_insufficient: 'Done · no features', st_stale: 'Stale',
+  st_ready: 'Ready', st_running: 'Running', st_done: 'Done', st_insufficient: 'Done · no features', st_stale: 'Outdated',
   st_blocked: 'Waiting', st_failed: 'Failed', st_stopped: 'Stopped', st_off: 'Off',
   lg_ready: 'Can run now.', lg_running: 'Working. You can leave this page.', lg_done: 'Finished. Results saved.',
   lg_insufficient: 'Finished, but no features were left to analyse further. Not an error.',

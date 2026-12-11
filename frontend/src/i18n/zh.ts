@@ -7,7 +7,7 @@ const zh: Dict = {
   labTools: '实验室工具', shiny: 'Shiny 应用', about: '介绍', help: '帮助', prefs: '首选项',
   ready: '就绪', local: '本地运行 · 数据不上传', stepRunning: '{n} 运行中', noProject: '未打开项目',
   allProjects: '全部项目', current: '当前', mockBadge: '假数据',
-  st_ready: '就绪', st_running: '运行中', st_done: '完成', st_insufficient: '完成 · 无可用特征', st_stale: '过期',
+  st_ready: '就绪', st_running: '运行中', st_done: '完成', st_insufficient: '完成 · 无可用特征', st_stale: '需重新运行',
   st_blocked: '等待', st_failed: '失败', st_stopped: '已停止', st_off: '未启用',
   lg_ready: '可以运行。', lg_running: '正在运行，可以离开本页。', lg_done: '已完成，结果已保存。',
   lg_insufficient: '已完成，但没有可继续分析的特征。不是错误。',

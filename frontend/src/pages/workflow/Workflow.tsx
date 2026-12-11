@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { AlertTriangle, ArrowRight, BarChart3, Check, ChevronDown, ChevronRight, FileCode2, FolderOpen, LayoutGrid, Loader2, Lock, Pencil, Play, Plus, RotateCcw, Square } from 'lucide-react';
+import { BarChart3, Check, ChevronDown, ChevronRight, FileCode2, FolderOpen, LayoutGrid, Lock, Pencil, Play, Plus, Square } from 'lucide-react';
 import type { TKey } from '../../i18n';
 import { STEP_IDS, STEP_STAGES, type Project, type Script, type StepId } from '../../api/types';
 import { api, toApiError } from '../../api/api';
@@ -275,38 +275,52 @@ function ProjectSwitch({ p }: { p: Project }) {
   );
 }
 
-/** Visual state of a step in the flow bar (colour plus icon, never colour alone). */
+/** Visual state of a step in the flow bar (colour plus number or symbol, never colour alone). */
 function flowState(st: string): { cls: string; icon: ReactNode | null; key: TKey } {
   switch (st) {
     case 'done': return { cls: 'done', icon: <Check />, key: 'st_done' };
     case 'insufficient': return { cls: 'done', icon: <Check />, key: 'st_insufficient' };
-    case 'failed': return { cls: 'bad', icon: <AlertTriangle />, key: 'st_failed' };
-    case 'running': return { cls: 'run', icon: <Loader2 className="spin" />, key: 'st_running' };
+    case 'failed': return { cls: 'bad', icon: <span aria-hidden="true">!</span>, key: 'st_failed' };
+    case 'running': return { cls: 'run', icon: null, key: 'st_running' };
     case 'ready': return { cls: 'ready', icon: null, key: 'st_ready' };
-    case 'stale': return { cls: 'ready', icon: <RotateCcw />, key: 'st_stale' };
-    case 'stopped': return { cls: 'wait', icon: null, key: 'st_stopped' };
+    case 'stale': return { cls: 'old', icon: null, key: 'st_stale' };
+    case 'stopped': return { cls: 'ready', icon: null, key: 'st_stopped' };
     default: return { cls: 'wait', icon: null, key: 'flowWaiting' };
   }
 }
 
-/** Horizontal flow: six nodes joined by arrows; click any node to open it. */
+/** Horizontal flow: six evenly spaced nodes on one track, no arrows; click a node or its name to open it. */
 function FlowBar({ p, step }: { p: Project; step: StepId }) {
   const { s, t } = useApp();
+  const sts = STEP_IDS.map((id) => store.stepStatus(p, id));
+  const isDone = (st: string) => st === 'done' || st === 'insufficient';
+  const last = STEP_IDS.length - 1;
   return (
     <nav className="flowbar" aria-label={t('workflow')}>
       <ol>
         {STEP_IDS.map((id, i) => {
-          const st = store.stepStatus(p, id);
+          const st = sts[i];
           const f = flowState(st);
           const label = st === 'running' && s.job ? `${t('st_running')} ${Math.round(s.job.fraction * 100)}%` : t(f.key);
+          const open = () => store.selectStep(id);
           return (
             <li key={id} className={`${f.cls} ${id === step ? 'on' : ''}`}>
-              <button aria-current={id === step ? 'step' : undefined} title={`${stepNo(id)} ${t(id)} · ${label}`} onClick={() => store.selectStep(id)}>
+              {i > 0 && (
+                <span
+                  aria-hidden="true"
+                  className={`trk ${isDone(sts[i - 1]) && isDone(st) ? 'done' : isDone(sts[i - 1]) && st === 'running' ? 'flow' : ''}`}
+                  style={{ gridColumn: `${4 * i - 1} / span 2` }}
+                />
+              )}
+              <button className="nb" style={{ gridColumn: `${1 + 4 * i} / span 2` }} aria-current={id === step ? 'step' : undefined}
+                aria-label={`${stepNo(id)} ${t(id)} · ${label}`} title={`${stepNo(id)} ${t(id)} · ${label}`} onClick={open}>
                 <span className="node">{f.icon ?? i + 1}</span>
-                <b className="ell">{t(id)}</b>
-                <small className="ell">{label}</small>
               </button>
-              {i < STEP_IDS.length - 1 && <span className="link" aria-hidden="true"><ArrowRight /></span>}
+              <button className={`lab ${i === 0 ? 'first' : i === last ? 'last' : ''}`} tabIndex={-1} aria-hidden="true" onClick={open}
+                style={{ gridColumn: i === 0 ? '1 / span 3' : i === last ? `${4 * i} / span 3` : `${4 * i} / span 4` }}>
+                <b className={i === 0 || i === last ? '' : 'ell'}>{t(id)}</b>
+                <small className={i === 0 || i === last ? '' : 'ell'}>{label}</small>
+              </button>
             </li>
           );
         })}

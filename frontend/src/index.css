@@ -570,40 +570,54 @@ a {
 :root[data-theme="dark"] .lablogo { background: #fff; border-radius: 6px; padding: 4px 6px; }
 
 /* v4 (2026-12-09): horizontal flow bar, project menu with dates, parameter hints. */
-:root { --color-ok: #1f8a4c; }
-:root[data-theme="dark"] { --color-ok: #5fd08f; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --color-ok: #5fd08f; } }
+:root { --color-ok: #1f8a4c; --color-amber: #b45309; --color-trk: #e5e7eb; --color-onpri: #fff; }
+:root[data-theme="dark"] { --color-ok: #5fd08f; --color-amber: #f5a524; --color-trk: #3a3e4a; --color-onpri: #15173a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --color-ok: #5fd08f; --color-amber: #f5a524; --color-trk: #3a3e4a; --color-onpri: #15173a; } }
 @layer components {
   .wf-head { gap: 6px; }
   .wf-head .btn { height: 34px; }
   .mi.two { min-height: 46px; padding-top: 5px; padding-bottom: 5px; }
   .mi.two small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--color-mute); }
 
-  .flowbar { padding: 18px 16px 14px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-bg); }
-  .flowbar ol { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
-  .flowbar li { position: relative; min-width: 0; }
-  .flowbar li > button { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 4px 6px 6px; border: 0; border-radius: 8px; background: none; color: var(--color-ink); cursor: pointer; text-align: center; }
-  .flowbar li > button:hover { background: var(--color-side); }
-  .flowbar li > button b { max-width: 100%; font-size: 13px; font-weight: 500; }
-  .flowbar li > button small { max-width: 100%; font-size: 11.5px; color: var(--color-mute); }
-  .flowbar li.on > button b { font-weight: 700; }
-  .flowbar .node { position: relative; z-index: 1; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--color-bd2); background: var(--color-bg); color: var(--color-mute); font-size: 13px; font-weight: 600; }
-  .flowbar .node svg { width: 16px; height: 16px; }
+  /* Flow bar (v4): no frame; a 2px track through 44px nodes. Columns: per node two 22px
+     tracks, per gap two 1fr halves, so nodes are evenly spaced and the first and last sit on
+     the content edges; each label spans half a gap on both sides of its node. */
+  .flowbar { padding: 32px 0; }
+  .flowbar ol { display: grid; grid-template-columns: 22px 22px repeat(5, 1fr 1fr 22px 22px); grid-template-rows: 44px auto; row-gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .flowbar li { display: contents; }
+  .flowbar .nb { grid-row: 1; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+  .flowbar .nb:focus-visible { outline: 2px solid var(--color-pri); outline-offset: 4px; }
+  .flowbar .node { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--color-trk); background: var(--color-bg); color: var(--color-faint); font-size: 16px; font-weight: 600; transition: box-shadow 150ms ease; }
+  .flowbar .node svg { width: 20px; height: 20px; stroke-width: 2.6; }
+  .flowbar .lab { grid-row: 2; display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 0 6px; border: 0; background: none; cursor: pointer; text-align: center; align-items: center; }
+  .flowbar .lab.first { text-align: left; align-items: flex-start; padding-left: 0; }
+  .flowbar .lab.last { text-align: right; align-items: flex-end; padding-right: 0; }
+  /* the end labels may run into the free half-gap beside them instead of being cut */
+  .flowbar .lab.first > *, .flowbar .lab.last > * { white-space: nowrap; max-width: none; }
+  .flowbar .lab b { max-width: 100%; font-size: 15px; font-weight: 500; color: var(--color-ink); }
+  .flowbar .lab small { max-width: 100%; font-size: 12px; color: var(--color-mute); }
+  .flowbar li:hover .node { box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-pri) 8%, transparent); }
+  .flowbar li.on .node { box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-pri) 15%, transparent); }
+  .flowbar li.on .lab b { font-weight: 700; color: var(--color-pri); }
   .flowbar li.ready .node { border-color: var(--color-pri); color: var(--color-pri); }
-  .flowbar li.run .node { border-color: var(--color-run); color: var(--color-run); }
-  .flowbar li.run small { color: var(--color-run); }
-  .flowbar li.done .node { border-color: var(--color-ok); background: var(--color-ok); color: #fff; }
-  .flowbar li.done small { color: var(--color-ok); }
-  .flowbar li.bad .node { border-color: var(--color-err); background: var(--color-err); color: #fff; }
-  .flowbar li.bad small { color: var(--color-err); }
-  .flowbar li.on .node { box-shadow: 0 0 0 3px var(--color-bg), 0 0 0 5px var(--color-pri); }
-  /* connector: from the right edge of this node to the left edge of the next */
-  .flowbar .link { position: absolute; top: 21px; left: calc(50% + 24px); right: calc(-50% + 24px); height: 2px; background: var(--color-line); pointer-events: none; }
-  .flowbar .link svg { position: absolute; right: -5px; top: -7px; width: 16px; height: 16px; color: var(--color-bd2); }
-  .flowbar li.done .link { background: var(--color-ok); }
-  .flowbar li.done .link svg { color: var(--color-ok); }
-  .flowbar li.bad .link { background: var(--color-err); }
-  .flowbar li.bad .link svg { color: var(--color-err); }
+  .flowbar li.ready .lab small { color: var(--color-pri); }
+  .flowbar li.run .node { border-color: var(--color-trk); color: var(--color-pri); }
+  .flowbar li.run .node::after { content: ""; position: absolute; inset: -1.5px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--color-pri); border-right-color: var(--color-pri); animation: spin 0.9s linear infinite; }
+  .flowbar li.run .lab small { color: var(--color-pri); }
+  .flowbar li.done .node { border-color: var(--color-pri); background: var(--color-pri); color: var(--color-onpri); }
+  .flowbar li.done .lab small { color: var(--color-ok); }
+  .flowbar li.bad .node { border-color: var(--color-err); background: var(--color-err); color: var(--color-onpri); }
+  .flowbar li.bad .lab small { color: var(--color-err); }
+  .flowbar li.old .node { border-color: var(--color-amber); color: var(--color-amber); }
+  .flowbar li.old .node::after { content: ""; position: absolute; top: -1px; right: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--color-amber); box-shadow: 0 0 0 2px var(--color-bg); }
+  .flowbar li.old .lab small { color: var(--color-amber); }
+  /* track between two nodes, 8px clear of both circles; no arrow */
+  .flowbar .trk { grid-row: 1; align-self: center; height: 2px; margin: 0 8px; border-radius: 1px; background: var(--color-trk); pointer-events: none; overflow: hidden; }
+  .flowbar .trk.done { background: var(--color-pri); }
+  .flowbar .trk.flow { background: linear-gradient(90deg, var(--color-pri) 0%, var(--color-pri) 30%, var(--color-trk) 30%); }
+  .flowbar .trk.flow::after { content: ""; display: block; height: 100%; width: 40%; background: linear-gradient(90deg, transparent, var(--color-pri), transparent); animation: trkflow 1.4s linear infinite; }
+  @keyframes trkflow { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @media (prefers-reduced-motion: reduce) { .flowbar li.run .node::after, .flowbar .trk.flow::after { animation: none; } }
 
   .plabel { display: inline-flex; align-items: center; gap: 6px; color: var(--color-ink); font-weight: 500; }
   .hint { display: inline-grid; place-items: center; width: 16px; height: 16px; color: var(--color-mute); cursor: help; border-radius: 50%; }
