@@ -13,6 +13,9 @@ import (
 // arguments are taken back out of the formatted Chinese message, in order.
 // TestEnglishCoversAllMessages fails when a message in the code is missing here.
 var en = map[string]string{
+	"找不到这次运行的记录，可能已被清理。":                  "This run's record was not found; it may have been cleaned up.",
+	"这次运行的记录不完整，无法恢复。":                    "This run's record is incomplete and cannot be restored.",
+	"只能恢复成功完成的运行。":                        "Only runs that finished can be restored.",
 	"参数 %s 必须大于 %s 且不超过 %s。":              "Parameter %s must be greater than %s and at most %s.",
 	"参数 %s 必须在 %s 到 %s 之间。":               "Parameter %s must be between %s and %s.",
 	"p 值校正方法只能是 BH、Bonferroni 或 Holm。":    "The p-value correction must be BH, Bonferroni or Holm.",

@@ -30,6 +30,8 @@ type Settings struct {
 	// DemoDataDir is the test data folder (demo_data_neg / _pos / _tools). Empty means
 	// paths.DefaultDemoDataDir(): the bundled copy, or the repository's in development.
 	DemoDataDir string `json:"demo_data_dir,omitempty"`
+	// HistoryKeep is how many runs per step are kept for Restore (default 3).
+	HistoryKeep int `json:"historyKeep,omitempty"`
 }
 
 // DefaultReferenceSource is the private Hugging Face dataset repo

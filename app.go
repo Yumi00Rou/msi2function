@@ -90,6 +90,7 @@ func (a *App) configure(root string) {
 	a.store = project.NewStore(l)
 	a.tools = tools.NewManager(l, em, a.currentSettings)
 	a.runner = runner.New(l, a.store, em, a.envInfo)
+	a.runner.KeepRuns = func() int { return a.currentSettings().HistoryKeep }
 	if a.toolsrv != nil {
 		a.toolsrv.Close()
 	}
@@ -513,6 +514,27 @@ func (a *App) referenceInstalled() bool {
 }
 
 func (a *App) StopRun(jobID string) error { return a.runner.StopRun(jobID) }
+
+// StepHistory lists the kept runs of a step with the parameters that differ from now.
+func (a *App) StepHistory(projectID, stepID string) ([]runner.HistoryEntry, error) {
+	p, err := a.store.Get(projectID)
+	if err != nil {
+		return nil, err
+	}
+	return runner.StepHistory(a.layout, p, stepID)
+}
+
+// RestoreRun makes a kept run the current result of its step (later steps become Outdated).
+func (a *App) RestoreRun(projectID, runID string) (*project.Project, error) {
+	if err := a.ensureIdle(projectID); err != nil {
+		return nil, err
+	}
+	p, err := runner.RestoreRun(a.layout, a.store, projectID, runID)
+	if err != nil {
+		return nil, err
+	}
+	return a.view(p), nil
+}
 
 func (a *App) ListRuns(projectID string) ([]runner.RunInfo, error) {
 	return runner.ListRuns(a.layout, projectID)

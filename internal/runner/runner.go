@@ -85,6 +85,8 @@ type Runner struct {
 	Env     func() EnvInfo
 	Command CommandFunc
 	Now     func() time.Time
+	// KeepRuns is how many runs per step to keep (nil or <1: DefaultKeepRuns).
+	KeepRuns func() int
 
 	mu  sync.Mutex
 	job *job
@@ -331,11 +333,17 @@ func (r *Runner) runStep(j *job, stepID string, env EnvInfo) (status string) {
 			}
 		}
 		_ = fsutil.WriteJSON(filepath.Join(runDir, "run.json"), info)
-		_, _ = r.Store.Update(j.projectID, func(p *project.Project) error {
+		if p, err := r.Store.Update(j.projectID, func(p *project.Project) error {
 			e := exit
 			p.Steps[stepID] = &project.StepState{Status: status, LastRun: runID, Exit: &e, Error: info.Error, Note: info.Note}
 			return nil
-		})
+		}); err == nil {
+			keep := DefaultKeepRuns
+			if r.KeepRuns != nil {
+				keep = r.KeepRuns()
+			}
+			PruneRuns(r.Layout, p, stepID, keep)
+		}
 		logMu.Lock()
 		if logFile != nil {
 			logFile.Close()
