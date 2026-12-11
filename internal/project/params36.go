@@ -296,3 +296,22 @@ func (p *Project) EffectiveS6() S6Params {
 	}
 	return DefaultS6
 }
+
+// EffectiveParams returns the parameters with every default filled in (for
+// export and display; project.json keeps what was saved).
+func (p *Project) EffectiveParams() Params {
+	out := p.Params
+	s3, s5, s6 := p.EffectiveS3(), p.EffectiveS5(), p.EffectiveS6()
+	out.S3, out.S5, out.S6 = &s3, &s5, &s6
+	s4 := S4Params{}
+	if p.Params.S4 != nil {
+		s4 = *p.Params.S4
+		s4.Adducts = append([]string(nil), s4.Adducts...)
+	}
+	_ = s4.normalize()
+	if len(s4.Adducts) == 0 {
+		s4.Adducts = AdductsFor(s4.IonMode)
+	}
+	out.S4 = &s4
+	return out
+}

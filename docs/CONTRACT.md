@@ -145,6 +145,7 @@ s3–s5 差异特征为 0 时退出码仍是 0，manifest 里 `counts.de_feature
 | run:done | {jobId, stepId, status: done/failed/stopped/insufficient, exit} |
 | tool:progress | {toolId, phase: download/extract/verify/trial, fraction} |
 | tool:done | {toolId, ok, error} |
+| export:progress | {id, fraction, stage}（见 8.1） |
 
 错误统一为 `{message: "一句人话", detail: "原始错误"}`。
 
@@ -167,6 +168,25 @@ s3–s5 差异特征为 0 时退出码仍是 0，manifest 里 `counts.de_feature
 - 步骤附加信息写在 `steps.sN.note`（如 UNRESOLVED_REGIONS、缺失区域名），界面用它显示灰色提示。
 
 工具 id：`msi`（msidataset 分析环境）、`ref`（参考资源）、`sha/shb/shc`（Shiny 应用，待定）。
+
+### 8.1 结果导出（2026-12-11，spec §5；Go `app_export.go` + `internal/exporter`，前端 `src/export/`）
+
+三个入口：结果卡片右上角导出图标（单个图 / 表）；步骤详情标题右侧导出图标（此步 zip）；顶栏 `导出` 按钮（项目导出卡片）。顶栏原 `pipeline.R` 图标已去掉，pipeline.R 放进可重复性包。
+
+绑定方法：
+
+| 方法 | 说明 |
+|---|---|
+| `ExportBegin(projectId, opts) → {id, path}` | 打开导出会话。`opts = {steps: {sN: {figures, tables, code, params, logs}}, png: 0/300/600, svg, pdf, table: "csv"/"xlsx", repro, report, dest, zip, flat?}`。`dest` 为空 = `<项目>/exports/<YYYYMMDD_HHMM>/`（重名加 `_2`）；为文件夹 = 在其中新建 `<项目名>_<YYYYMMDD_HHMM>`；以 `.zip` 结尾 = 直接写这个 zip。`zip` 为真时输出 `<dest>.zip`。`flat` = 不分步骤子文件夹（单步导出）。 |
+| `ExportFigure(id, {step, name, title, svg, png})` | 前端画的图：SVG 必有；PNG（base64，按 opts.png 的 dpi 栅格化）仅在选了 PNG 时给。Go 写 PNG（补 pHYs dpi）、SVG、PDF（SVG 转矢量 PDF）。 |
+| `ExportFinish(id) → {path, files}` | 写其余内容并关闭文件夹 / zip；期间发 `export:progress {id, fraction, stage}`（stage：`step:sN`、`repro`、`report`、`close`、`done`）。 |
+| `ExportCancel(id)` | 取消并删除已写内容（Finish 进行中也可）。 |
+| `ExportChooseZip(name) → path` | 另存为 .zip 对话框（"" = 取消）。 |
+| `ShowPath(path)` | 在资源管理器 / 访达中打开文件夹（文件则打开其所在文件夹）。 |
+| `SaveFigurePDF(name, svg) → path` | 单个图导出 PDF。 |
+| `SaveTable(runId, name, "csv"/"xlsx", fileName) → path` | 单个表导出（整张表，不受界面 500 行限制）。 |
+
+命名：`<项目名>_step<NN>_<内容>.<扩展名>`（项目名中非字母数字的字符替换为 `_`），如 `kidney_neg_step03_volcano.pdf`；R 画的 PNG（manifest `kind: plot`）加 `_r`（`…_step03_volcano_r.png`）。子文件夹：`01_import/ 02_regions/ 03_differences/ 04_pseudo_ms2/ 05_candidates/ 06_modules/`。每步内容：图（前端卡片 + R 图）、表（TSV → CSV，或整个导出一个 XLSX：`<项目名>_tables.xlsx`，每表一个工作表 `NN_<表名>`；非表格 JSON 如 summary.json、evidence/<k>.json 原样复制）、`_code.R`（与 StepScript 相同）、`_params.yaml`（当前参数 + 该次运行 config.json 的 pipeline 列表）、`_run.log`。可重复性包 `reproducibility/`：`<项目名>_pipeline.R`、`<项目名>_params.yaml`、`sessionInfo.txt`（用分析环境的 R 跑 `sessionInfo()`；开发版用 MSI2FUNCTION_RSCRIPT）、`checksums.sha256`（data/ 中输入文件）、`tools.yaml`（SpatialMetabo、msidataset、R、参考资源版本及各步 run id；以后 H&E 配准等工具用 `exporter.RegisterTools` 加入）。汇总报告：`<项目名>_report.html`（单文件，图以 data URI 内嵌）。
 
 ## 9. 待并入的修订（v0.2 候选，2026-12-03 Go 端提出，尚未在三端统一实现）
 

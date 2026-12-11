@@ -150,6 +150,18 @@ const en = {
   rgEdits: '{n} edits on top of the original labels', rgEdit1: '1 edit on top of the original labels', noRegionsYet: 'No regions yet.',
   toSegmented: 'Segmentation done: {n} regions', toSentSeg: 'Sent to {p} as its step 02 regions', openStep2: 'Open step 02',
   shNotInstalled: 'Not installed', shInstalling: 'Installing…', shStopped: 'Stopped', shStarting: 'Starting…', shRunning: 'Running', shFailed: 'Failed', shTimeout: 'Did not start within {n} s.', shExited: 'R stopped (exit code {n}).', shBack: 'Back to apps', shOpenBrowser: 'Open in system browser', shStart: 'Start', shOpen: 'Open', shOutdated: 'needs {v} or later',
+  // results export (spec §5)
+  exExport: 'Export', exTopT: 'Export results: figures, tables, R code, report', exStepT: 'Export this step as a zip (results, params.yaml, R code, log)',
+  exFigure: 'Export figure', exTable: 'Export table', exPng300: 'PNG · 300 dpi', exPng600: 'PNG · 600 dpi', exSvg: 'SVG · vector', exPdf: 'PDF · vector', exCsv: 'CSV', exXlsx: 'Excel (XLSX)',
+  exTitle: 'Export results', exContent: 'Content', exAll: 'All', exFigTab: 'Figures & tables only', exClear: 'Clear',
+  exFigures: 'Figures', exTables: 'Tables', exCode: 'R code', exParams: 'Parameters', exLogs: 'Logs', exNoResult: 'no results yet',
+  exFormats: 'Formats', exPngRes: 'PNG', exCsvD: 'CSV · one file per table', exXlsxD: 'XLSX · one workbook, one sheet per table',
+  exExtras: 'Extras', exRepro: 'Reproducibility bundle', exReproD: 'pipeline.R, all parameters, R sessionInfo(), sha256 of the input data and the versions of the tools used.',
+  exReport: 'Summary report', exReportD: "One HTML file with each step's parameters, key figures and tables.",
+  exOutput: 'Output', exChange: 'Change…', exUseDefault: 'Use default', exFolder: 'Folder', exZip: 'Zip file', exSubNote: 'A new folder {n} is made inside.',
+  exGo: 'Export', exNothing: 'Choose something to export.', exNoFmt: 'Choose at least one figure format.',
+  exRendering: 'Drawing figures · step {s} ({i}/{n})', exWriting: 'Writing files…', exStage_repro: 'Collecting R session info and checksums…', exStage_report: 'Writing the report…', exStage_close: 'Finishing…',
+  exDone: 'Exported {n} files to {p}', exOpen: 'Open folder', exCancelled: 'Export cancelled.', exStepBusy: 'Exporting…',
 };
 
 export type Dict = { [K in keyof typeof en]: string };

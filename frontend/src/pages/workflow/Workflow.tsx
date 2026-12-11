@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { BarChart3, Check, ChevronDown, ChevronRight, FileCode2, FolderOpen, LayoutGrid, Lock, Pencil, Play, Plus, Square } from 'lucide-react';
+import { BarChart3, Check, ChevronDown, ChevronRight, Download, FolderOpen, LayoutGrid, Loader2, Lock, Package, Pencil, Play, Plus, Square } from 'lucide-react';
 import type { TKey } from '../../i18n';
 import { STEP_IDS, STEP_STAGES, type Project, type Script, type StepId } from '../../api/types';
 import { api, toApiError } from '../../api/api';
@@ -12,6 +12,8 @@ import { ParamFields } from './ParamPanel';
 import { RegionsPanel } from './RegionsPanel';
 import { StepResult, useResult } from './StepResult';
 import type { Manifest } from '../../api/types';
+import { ExportDialog } from '../../export/ExportDialog';
+import { exportStep } from '../../export/run';
 
 /** Last stderr line "ERROR: …" from the run log (CONTRACT §6), else null. */
 function errorLine(lines: string[]): string | null {
@@ -349,7 +351,8 @@ export function Workflow() {
   const [editing, setEditing] = useState<Record<string, boolean>>({});
   const [resOpen, setResOpen] = useState<Record<string, boolean>>({});
   const [openLog, setOpenLog] = useState(false);
-  const [dl, setDl] = useState(false);
+  const [exOpen, setExOpen] = useState(false);
+  const [stepEx, setStepEx] = useState<string | null>(null);
   useEffect(() => {
     if (lastRun) void store.loadRunLog(lastRun);
   }, [lastRun]);
@@ -370,15 +373,16 @@ export function Workflow() {
   const allList = STEP_IDS.filter((id) => p.steps[id]?.status !== 'done');
   const allBlocker = allList.length ? store.blocker(p, allList[0], { allowBlocked: true }) : t('allDone');
   const openRes = resOpen[ekey] ?? hasResult;
-  const fullScript = async () => {
-    setDl(true);
+  // pipeline.R moved into the export's reproducibility bundle (spec §5.3).
+  const exKey = `${p.id}:${step}`;
+  const doStepExport = async () => {
+    setStepEx(exKey);
     try {
-      const sc = await api.PipelineScript(p.id);
-      await store.saveText(sc.name, sc.code);
+      await exportStep(p, step);
     } catch (e) {
       store.fail(e);
     } finally {
-      setDl(false);
+      setStepEx(null);
     }
   };
 
@@ -388,13 +392,14 @@ export function Workflow() {
         <ProjectSwitch p={p} />
         <span style={{ flex: '1 1 auto' }} />
         <button className="ibtn" title={t('projectFolderT')} aria-label={t('projectFolderT')} onClick={() => void store.openProjectFolder(p.id)}><FolderOpen /></button>
+        <button className="btn" title={t('exTopT')} onClick={() => setExOpen(true)}><Package />{t('exExport')}</button>
         {job ? (
           <button className="btn" onClick={() => void store.stopRun()}><Square />{t('stop')}</button>
         ) : (
           <button className="btn" disabled={!!allBlocker} title={allBlocker && allBlocker !== 'busy' ? allBlocker : `${t('runAll')} (${mac ? '⇧⌘R' : 'Ctrl F5'})`} onClick={() => void store.runAll()}><Play />{t('runAll')}</button>
         )}
-        <button className="ibtn" disabled={dl || !p.data} title={p.data ? t('dlPipelineT') : t('ntNeedData')} aria-label={t('dlPipelineT')} onClick={() => void fullScript()}><FileCode2 /></button>
       </div>
+      {exOpen && <ExportDialog p={p} onClose={() => setExOpen(false)} />}
 
       <FlowBar p={p} step={step} />
 
@@ -411,11 +416,14 @@ export function Workflow() {
             <div className="eyebrow">{t('step')} {stepNo(step)}</div>
             <h1>{t(step)}<Status status={st} t={t} /></h1>
           </div>
-          <span title={runBlocker && runBlocker !== 'busy' ? runBlocker : mac ? '⌘R' : 'F5'}>
-            <button className="btn p" disabled={!!runBlocker} onClick={() => void store.runSteps([step])}>
-              <Play />{st === 'running' ? t('st_running') : isDone ? t('rerunStep') : t('runStep')}
-            </button>
-          </span>
+          <div className="flex items-center gap-1.5">
+            <button className="ibtn" title={stepEx === exKey ? t('exStepBusy') : t('exStepT')} aria-label={t('exStepT')} disabled={!!stepEx} onClick={() => void doStepExport()}>{stepEx === exKey ? <Loader2 className="spin" /> : <Download />}</button>
+            <span title={runBlocker && runBlocker !== 'busy' ? runBlocker : mac ? '⌘R' : 'F5'}>
+              <button className="btn p" disabled={!!runBlocker} onClick={() => void store.runSteps([step])}>
+                <Play />{st === 'running' ? t('st_running') : isDone ? t('rerunStep') : t('runStep')}
+              </button>
+            </span>
+          </div>
         </div>
         <div className="tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'params'} className={tab === 'params' ? 'chosen' : ''} onClick={() => setTab('params')}>{t('parameters')}</button>

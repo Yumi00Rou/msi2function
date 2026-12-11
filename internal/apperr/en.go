@@ -219,6 +219,17 @@ var en = map[string]string{
 	"工具页还没有载入数据集。":                   "No dataset is loaded in Tools.",
 	"工具页的数据集与这个项目的数据不是同一个文件。":        "The dataset in Tools is not the same file as this project's data.",
 	"分割参数格式不对。":                      "The segmentation parameters are malformed.",
+
+	// results export (app_export.go)
+	"没有选择要导出的内容。": "Nothing was chosen to export.",
+	"无法创建导出文件夹。":  "Could not create the export folder.",
+	"导出已结束或已取消。":  "The export has ended or was cancelled.",
+	"图表导出失败。":     "The figure could not be exported.",
+	"导出已取消。":      "Export cancelled.",
+	"导出失败。":       "Export failed.",
+	"找不到导出的文件。":   "The exported file was not found.",
+	"无法打开文件夹。":    "Could not open the folder.",
+	"PDF 生成失败。":   "Could not make the PDF.",
 }
 
 type tmpl struct {

@@ -11,6 +11,7 @@ import {
   type EventMap,
   type EventName,
   type DataGrid,
+  type ExportOptions,
   type ParamStep,
   type Project,
   type Region,
@@ -192,6 +193,7 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
   const later = <T,>(value: T, delay = 60) => new Promise<T>((res) => setTimeout(() => res(clone(value)), ms(delay)));
   const fail = (e: ApiError) => new Promise<never>((_, rej) => setTimeout(() => rej(e), ms(60)));
   const findP = (id: string) => projects.find((p) => p.id === id);
+  const exportsMock = new Map<string, { path: string; files: number; opts: ExportOptions }>();
   const toolOf = (id: ToolId) => tools.find((t) => t.id === id)!;
 
   // ---- run simulation ------------------------------------------------------
@@ -369,6 +371,44 @@ export function createMockBackend(opts: { speed?: number } = {}): Backend & {
       return later(mockScript(p, [...STEP_IDS]), 80);
     },
     SaveBinaryFile: async (name) => `C:\\Users\\you\\Downloads\\${name}`,
+    // Export (spec §5): same session flow as Go; files are only counted.
+    ExportBegin: async (id, opts) => {
+      const p = findP(id);
+      if (!p) return fail(err('This project no longer exists.', `mock: ${id}`));
+      const d = new Date();
+      const st = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+      const safe = p.name.replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^[_-]+|[_-]+$/g, '') || 'project';
+      const isZip = /\.zip$/i.test(opts.dest);
+      const base = opts.dest ? (isZip ? opts.dest : `${opts.dest}\\${safe}_${st}`) : `${p.dir ?? `C:\\MSI2Function\\projects\\${p.id}`}\\exports\\${st}`;
+      const path = opts.zip && !isZip ? `${base}.zip` : base;
+      const sid = `exp-${Date.now().toString(36)}`;
+      exportsMock.set(sid, { path, files: 0, opts });
+      return { id: sid, path };
+    },
+    ExportFigure: async (sid, fig) => {
+      const e = exportsMock.get(sid);
+      if (!e) return fail(err('The export has ended or was cancelled.', `mock: ${sid}`));
+      if (e.opts.steps[fig.step]?.figures) e.files += (e.opts.png ? 1 : 0) + (e.opts.svg ? 1 : 0) + (e.opts.pdf ? 1 : 0);
+    },
+    ExportFinish: async (sid) => {
+      const e = exportsMock.get(sid);
+      if (!e) return fail(err('The export has ended or was cancelled.', `mock: ${sid}`));
+      const stages = ['step:s1', 'step:s2', 'step:s3', 'step:s4', 'step:s5', 'step:s6', 'repro', 'report', 'close'];
+      for (let i = 0; i < stages.length; i++) {
+        if (!exportsMock.has(sid)) return fail(err('Export cancelled.', 'mock'));
+        emit('export:progress', { id: sid, fraction: i / stages.length, stage: stages[i] });
+        await new Promise((r) => setTimeout(r, ms(140)));
+      }
+      emit('export:progress', { id: sid, fraction: 1, stage: 'done' });
+      exportsMock.delete(sid);
+      const extra = Object.values(e.opts.steps).reduce((a, x) => a + (x ? Number(x.tables) * 2 + Number(x.code) + Number(x.params) + Number(x.logs) : 0), 0);
+      return { path: e.path, files: e.files + extra + (e.opts.repro ? 5 : 0) + (e.opts.report ? 1 : 0) };
+    },
+    ExportCancel: async (sid) => { exportsMock.delete(sid); },
+    ExportChooseZip: async (name) => `C:\\Users\\you\\Downloads\\${name}`,
+    ShowPath: async () => {},
+    SaveFigurePDF: async (name) => `C:\\Users\\you\\Downloads\\${name}`,
+    SaveTable: async (_run, _name, _fmt, fileName) => `C:\\Users\\you\\Downloads\\${fileName}`,
     ToolsChooseData: () => fail(err('The Tools need the desktop app.', 'mock: no R worker')),
     ToolsLoad: () => fail(err('The Tools need the desktop app.', 'mock: no R worker')),
     ToolsCurrent: async () => ({ path: '', info: null }),

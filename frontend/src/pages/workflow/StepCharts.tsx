@@ -8,8 +8,9 @@ import { useJson, useTable, type Table } from '../../store/useResult';
 import { VolcanoPlot } from '../../components/VolcanoPlot';
 import {
   ChartCard, ChartGrid, Colorbar, Empty, HBars, Histogram, Legend, Lines, MapGrid, Scatter, SpatialMap, SplitBar, Stat, Sticks,
-  catVar, useU8,
+  catVar, useU8, ChartExportCtx,
 } from '../../components/charts';
+import { slug } from '../../export/figure';
 
 // ------------------------------------------------------------------ text
 
@@ -526,7 +527,20 @@ function S6({ runId, p, evidenceNames }: { runId: string; p: Project; evidenceNa
 
 // ------------------------------------------------------------------ entry
 
-export function StepCharts({ step, runId, p, evidenceNames }: { step: StepId; runId: string; p: Project; evidenceNames: string[] }) {
+/** Text shown while a chart's data loads (the off-screen export waits for it to go away). */
+export const CHART_LOADING = [L.zh.loading, L.en.loading];
+
+/** Content part of a chart's export file name: the text key of its title ("regionMap" -> region_map). */
+const TITLE_KEY = new Map<string, string>();
+for (const lang of ['en', 'zh'] as const) for (const [k, v] of Object.entries(L[lang])) if (!TITLE_KEY.has(v)) TITLE_KEY.set(v, k);
+export const chartSlug = (title: string) => slug(TITLE_KEY.get(title) ?? title, 'figure');
+
+export function StepCharts(props: { step: StepId; runId: string; p: Project; evidenceNames: string[] }) {
+  const ctx = useMemo(() => ({ project: props.p.name, step: props.step, slug: chartSlug }), [props.p.name, props.step]);
+  return <ChartExportCtx.Provider value={ctx}><StepChartsBody {...props} /></ChartExportCtx.Provider>;
+}
+
+function StepChartsBody({ step, runId, p, evidenceNames }: { step: StepId; runId: string; p: Project; evidenceNames: string[] }) {
   switch (step) {
     case 's1': return <S1 runId={runId} />;
     case 's2': return <S2 runId={runId} />;

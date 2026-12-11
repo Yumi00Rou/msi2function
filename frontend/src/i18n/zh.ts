@@ -134,6 +134,18 @@ const zh: Dict = {
   rgEdits: '在原始标签上做了 {n} 处编辑', rgEdit1: '在原始标签上做了 1 处编辑', noRegionsYet: '还没有区域。',
   toSegmented: '分割完成：{n} 个区域', toSentSeg: '已发送到 {p}，作为其第 02 步的区域', openStep2: '打开第 02 步',
   shNotInstalled: '未安装', shInstalling: '安装中…', shStopped: '已停止', shStarting: '启动中…', shRunning: '运行中', shFailed: '失败', shTimeout: '{n} 秒内没有启动。', shExited: 'R 已退出（退出码 {n}）。', shBack: '返回应用列表', shOpenBrowser: '在系统浏览器中打开', shStart: '启动', shOpen: '打开', shOutdated: '需要 {v} 或更高版本',
+  // results export (spec §5)
+  exExport: '导出', exTopT: '导出结果：图、表、R 代码、报告', exStepT: '把此步导出为 zip（结果、params.yaml、R 代码、日志）',
+  exFigure: '导出图', exTable: '导出表', exPng300: 'PNG · 300 dpi', exPng600: 'PNG · 600 dpi', exSvg: 'SVG · 矢量', exPdf: 'PDF · 矢量', exCsv: 'CSV', exXlsx: 'Excel（XLSX）',
+  exTitle: '导出结果', exContent: '内容', exAll: '全部', exFigTab: '仅图和表', exClear: '清空',
+  exFigures: '图', exTables: '表', exCode: 'R 代码', exParams: '参数', exLogs: '日志', exNoResult: '尚无结果',
+  exFormats: '格式', exPngRes: 'PNG', exCsvD: 'CSV · 每张表一个文件', exXlsxD: 'XLSX · 一个工作簿，每张表一个工作表',
+  exExtras: '附加', exRepro: '可重复性包', exReproD: 'pipeline.R、全部参数、R sessionInfo()、输入数据的 sha256 校验值和所用工具的版本。',
+  exReport: '汇总报告', exReportD: '一个 HTML 文件，包含每一步的参数、主要的图和表。',
+  exOutput: '输出', exChange: '更改…', exUseDefault: '用默认位置', exFolder: '文件夹', exZip: 'Zip 压缩包', exSubNote: '会在其中新建文件夹 {n}。',
+  exGo: '导出', exNothing: '请选择要导出的内容。', exNoFmt: '请至少选择一种图的格式。',
+  exRendering: '正在生成图 · 第 {s} 步（{i}/{n}）', exWriting: '正在写入文件…', exStage_repro: '正在收集 R 会话信息和校验值…', exStage_report: '正在生成报告…', exStage_close: '正在完成…',
+  exDone: '已导出 {n} 个文件到 {p}', exOpen: '打开文件夹', exCancelled: '导出已取消。', exStepBusy: '正在导出…',
 };
 
 export default zh;
