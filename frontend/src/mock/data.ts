@@ -16,14 +16,17 @@ import type {
   StepId,
   Tool,
 } from '../api/types';
-import { S6_K_RANGE } from '../api/types';
+import { DEFAULT_S3, DEFAULT_S4, DEFAULT_S5, DEFAULT_S6 } from '../api/types';
 
 export const MOCK_TOOL_VERSION = 'msidataset 0.2.1.9000';
 export const MOCK_REF_VERSION = '2026.12.1';
 
 const params = (ref: string, cmp: string, exclude: string[], ion: IonMode = 'negative'): ProjectParams => ({
   s2: { reference: ref, comparison: cmp, exclude },
-  s4: { ionMode: ion, workers: 4 },
+  s3: { ...DEFAULT_S3 },
+  s4: { ...DEFAULT_S4, ionMode: ion, workers: 4 },
+  s5: { ...DEFAULT_S5, weights: { ...DEFAULT_S5.weights } },
+  s6: { ...DEFAULT_S6 },
 });
 
 const LIVER: Region[] = [
@@ -128,12 +131,13 @@ export function mockRuns(): RunRecord[] {
   const lp = params('periportal', 'pericentral', ['VESSEL']);
   const bp = params('cortex', 'striatum', ['background']);
   return [
-    run('20261203-101845-s3', 'liver-demo', 's3', 'done', 74, 0, { s2: lp.s2 }),
+    run('20261203-101845-s3', 'liver-demo', 's3', 'done', 74, 0, { s2: lp.s2, s3: lp.s3 }),
+    run('20261203-095210-s3', 'liver-demo', 's3', 'done', 71, 0, { s2: lp.s2, s3: { ...lp.s3, log2fc: 0.5, pAdjust: 'holm' } }),
     run('20261203-101620-s2', 'liver-demo', 's2', 'done', 21, 0, { s2: lp.s2 }),
     run('20261203-101500-s1', 'liver-demo', 's1', 'done', 52, 0),
     run('20261201-101530-s5', 'brain-b', 's5', 'insufficient', 33, 3, { s4: bp.s4 }),
     run('20261201-101100-s4', 'brain-b', 's4', 'done', 241, 0, { s4: bp.s4 }),
-    run('20261201-100200-s4', 'brain-b', 's4', 'failed', 18, 1, { s4: { ionMode: 'negative', workers: 16 } }),
+    run('20261201-100200-s4', 'brain-b', 's4', 'failed', 18, 1, { s4: { ...DEFAULT_S4, ionMode: 'negative', workers: 16 } }),
     run('20261201-093600-s3', 'brain-b', 's3', 'done', 88, 0, { s2: bp.s2 }),
     run('20261201-093210-s2', 'brain-b', 's2', 'done', 19, 0, { s2: bp.s2 }),
     run('20261201-093000-s1', 'brain-b', 's1', 'done', 61, 0),
@@ -305,10 +309,20 @@ export function mockResult(project: Project, step: StepId, name: string): Result
       return table(name, ['feature', 'hmdb_id', 'name', 'adduct', 'mfc', 'decision', 'reason'], rows, 268);
     }
     case 'k_selection.tsv': {
-      const [kMin, kMax] = S6_K_RANGE;
+      // Same columns as msidataset select_k(): difference = silhouette - null_mean.
+      const s6 = project.params.s6 ?? DEFAULT_S6;
+      const [kMin, kMax] = s6.kMode === 'fixed' ? [s6.k, s6.k] : [s6.kMin, s6.kMax];
       const rows: Cell[][] = [];
-      for (let k: number = kMin; k <= kMax; k++) rows.push([k, r4(0.35 + 0.3 * Math.exp(-((k - 6) ** 2) / 8) + r() * 0.04), r4(0.6 + r() * 0.3), k === 6]);
-      return table(name, ['k', 'silhouette', 'stability', 'selected'], rows);
+      for (let k: number = kMin; k <= kMax; k++) {
+        const sil = r4(0.35 + 0.3 * Math.exp(-((k - 6) ** 2) / 8) + r() * 0.04);
+        const nul = r4(0.22 + 0.02 * k + r() * 0.02);
+        const minSize = Math.max(1, Math.round(60 / k - k + r() * 3));
+        rows.push([k, sil, nul, r4(sil - nul), minSize, minSize >= s6.minModuleSize, false]);
+      }
+      const elig = rows.filter((x) => x[5]);
+      const best = (elig.length ? elig : rows).reduce((a, b) => ((b[3] as number) > (a[3] as number) ? b : a), rows[0]);
+      if (best) best[6] = true;
+      return table(name, ['k', 'silhouette', 'null_mean', 'difference', 'min_cluster_size', 'eligible', 'selected'], rows);
     }
     case 'modules.tsv': {
       const rows: Cell[][] = Array.from({ length: 48 }, (_, i) => [`M${1 + (i % 6)}`, `F${String(1 + Math.floor(r() * 400)).padStart(4, '0')}`, r4(0.55 + r() * 0.44)]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
@@ -368,12 +382,12 @@ export function mockStageLog(stage: string, project: Project): string[] {
   const L: Record<string, string[]> = {
     read_msi_data: [`Reading ${project.data?.files[0] ?? 'data'} (${project.data?.format ?? 'imzml'})`, 'Parsed 2614 pixels, 3391 m/z bins (aligned axis)'],
     define_roi: [`Labels: ${project.labels?.file ?? '[labels].tsv'}`, `Reference = ${p.s2.reference}, comparison = ${p.s2.comparison}, excluded = ${p.s2.exclude.join(', ') || 'none'}`],
-    detect_de_features: ['Paired 20 x 20 pixel blocks: 38 usable', '412 features with FDR < 0.05 and |log2FC| > 0.25'],
+    detect_de_features: [`Paired ${p.s3?.tilePixels ?? 20} x ${p.s3?.tilePixels ?? 20} pixel blocks: 38 usable`, `412 features with adjusted p < ${p.s3?.fdr ?? 0.05} and |log2FC| > ${p.s3?.log2fc ?? 0.25}`],
     generate_pseudo_ms2: ['Correlating ion images of 412 DE features', '5820 precursor-fragment pairs (Spearman rho >= 0.6)'],
     match_spectral_library: [`Ion mode ${p.s4.ionMode}, workers = ${p.s4.workers}`, 'Matched 412 pseudo-MS2 spectra against the library'],
     calculate_mfc: ['Scoring metabolite-feature candidates', '268 candidates kept, 97 excluded'],
     embed_features: ['Embedding 412 features'],
-    select_k: [`Testing k = ${S6_K_RANGE[0]}..${S6_K_RANGE[1]} (fixed)`, 'Selected k = 6'],
+    select_k: [`Testing k = ${p.s6?.kMin ?? 2}..${p.s6?.kMax ?? 8}`, 'Selected k = 6'],
     cluster_features: ['Clustering into 6 modules (100 bootstrap rounds)'],
     select_representatives: ['3 representatives per module'],
     retrieve_neighbors: ['Retrieving 5 nearest library entries per feature'],

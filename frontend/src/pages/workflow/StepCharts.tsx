@@ -6,8 +6,10 @@ import type { Project, StepId } from '../../api/types';
 import { useApp } from '../../store/useStore';
 import { useJson, useTable, type Table } from '../../store/useResult';
 import { VolcanoPlot } from '../../components/VolcanoPlot';
+import { KCurve } from './KCurve';
+import { store } from '../../store/store';
 import {
-  ChartCard, ChartGrid, Colorbar, Empty, HBars, Histogram, Legend, Lines, MapGrid, Scatter, SpatialMap, SplitBar, Stat, Sticks,
+  ChartCard, ChartGrid, Colorbar, Empty, HBars, Histogram, Legend, MapGrid, Scatter, SpatialMap, SplitBar, Stat, Sticks,
   catVar, useU8, ChartExportCtx,
 } from '../../components/charts';
 import { slug } from '../../export/figure';
@@ -26,7 +28,7 @@ const L = {
     low: '低', high: '高',
     regionMap: '区域分布', regionMapSub: '标注文件里每个像素所属的区域',
     regionPx: '各区域像素数', reference: '参照区', comparison: '对比区', excluded: '排除', unused: '未使用',
-    regionNote: '差异分析按 20 × 20 像素分块配对比较两个区域；每块里两个区域都要至少 30 个像素才计入。',
+    regionNote: '差异分析按 {t} × {t} 像素分块配对比较两个区域；每块里两个区域都要至少 {m} 个像素才计入。',
     deStats: '差异结果', deN: '差异特征', higherIn: '在 {r} 更高', tiles: '配对分块',
     volcano: '火山图', volcanoSub: '横轴为倍数变化，纵轴为显著性',
     topFc: '变化最大的差异特征', topFcSub: '按 |log2FC| 排序，颜色表示在哪个区域更高',
@@ -43,7 +45,7 @@ const L = {
     ppm: 'MS1 质量误差', ppmSub: '保留候选的 ppm 误差', axPpm: 'ppm 误差',
     candPer: '每个特征的候选数', axCands: '候选数', axFeat: '特征数',
     reasons: '排除原因',
-    kSel: '选择模块数 k', kSelSub: '轮廓系数与随机打乱后的基线；高亮的是选中的 k', silhouette: '轮廓系数', nullMean: '随机基线', axK: 'k',
+    kSel: '选择模块数 k', kSelSub: '每个 k 的轮廓系数减去随机打乱基线；实心点为合格的 k，高亮的是选中的 k', silhouette: '轮廓系数', nullMean: '随机基线', axK: 'k',
     pca: '特征的语义嵌入（PCA）', pcaSub: '每个点是一个特征，颜色是模块；点击一个点或模块卡片只看该模块',
     module: '模块 {m}', nFeat: '{n} 个特征', stability: '稳定性 {v}', sil: '轮廓 {v}',
     modMap: '空间分布', modMapSub: '模块内特征强度的平均',
@@ -64,7 +66,7 @@ const L = {
     low: 'low', high: 'high',
     regionMap: 'Regions', regionMapSub: 'Region of each pixel from the label file',
     regionPx: 'Pixels per region', reference: 'reference', comparison: 'comparison', excluded: 'excluded', unused: 'unused',
-    regionNote: 'Differential analysis compares the two regions in paired 20 × 20 pixel tiles; a tile counts only with at least 30 pixels of each.',
+    regionNote: 'Differential analysis compares the two regions in paired {t} × {t} pixel tiles; a tile counts only with at least {m} pixels of each.',
     deStats: 'Differential result', deN: 'Differential features', higherIn: 'higher in {r}', tiles: 'Paired tiles',
     volcano: 'Volcano plot', volcanoSub: 'Fold change against significance',
     topFc: 'Largest changes', topFcSub: 'Sorted by |log2FC|; colour = region where higher',
@@ -81,7 +83,7 @@ const L = {
     ppm: 'MS1 mass error', ppmSub: 'ppm error of kept candidates', axPpm: 'ppm error',
     candPer: 'Candidates per feature', axCands: 'Candidates', axFeat: 'Features',
     reasons: 'Why candidates were excluded',
-    kSel: 'Choosing the number of modules k', kSelSub: 'Silhouette against a shuffled baseline; the chosen k is shaded', silhouette: 'Silhouette', nullMean: 'Shuffled baseline', axK: 'k',
+    kSel: 'Choosing the number of modules k', kSelSub: 'Silhouette minus the permutation baseline per k; filled = eligible k, highlighted = selected k', silhouette: 'Silhouette', nullMean: 'Shuffled baseline', axK: 'k',
     pca: 'Semantic embedding of features (PCA)', pcaSub: 'Each point is a feature, coloured by module; click a point or a module card to focus it',
     module: 'Module {m}', nFeat: '{n} features', stability: 'stability {v}', sil: 'silhouette {v}',
     modMap: 'Spatial pattern', modMapSub: 'Mean intensity of the module\'s features',
@@ -212,7 +214,7 @@ function S2({ runId }: { runId: string }) {
   return (
     <ChartGrid>
       {viz?.regions && (
-        <ChartCard title={tr('regionMap')} sub={tr('regionMapSub')} note={tr('regionNote')}>
+        <ChartCard title={tr('regionMap')} sub={tr('regionMapSub')} note={tr('regionNote', { t: store.current?.params.s3?.tilePixels ?? 20, m: store.current?.params.s3?.regionMinPixels ?? 30 })}>
           <Spatial viz={viz} b64={viz.regions.data} label={tr('regionMap')} mode="categorical" colors={legend.map((l) => ROLE_COLOR[l.role] ?? '--color-dis')} />
           <Legend items={legend.map((l) => ({ label: <>{l.name} · {roleName(l.role)}</>, color: roleVar(l.role), shape: 'square' as const }))} />
         </ChartCard>
@@ -486,15 +488,12 @@ function S6({ runId, p, evidenceNames }: { runId: string; p: Project; evidenceNa
   const mm = mods.str('module'), mf = mods.str('feature'), pc1 = mods.num('PC1'), pc2 = mods.num('PC2'), st = mods.num('stability'), sl = mods.num('silhouette');
   const gi = (m: string) => modIds.indexOf(m);
   const pts = mf.map((f, i) => ({ id: f, x: pc1[i], y: pc2[i], g: gi(mm[i]), title: `${f} · ${tr('module', { m: mm[i] })}` }));
-  const kx = ks ? ks.num('k') : [];
-  const kSelected = ks ? kx[ks.str('selected').findIndex((v) => v === 'TRUE')] : undefined;
   const evIds = evidenceNames.map((n) => n.replace('evidence/', '').replace('.json', ''));
   return (
     <ChartGrid min={360}>
       {ks && (
         <ChartCard title={tr('kSel')} sub={tr('kSelSub')}>
-          <Lines x={kx} series={[{ name: tr('silhouette'), y: ks.num('silhouette'), color: 'var(--c1)' }, { name: tr('nullMean'), y: ks.num('null_mean'), color: 'var(--color-faint)', dash: true }]}
-            xLabel={tr('axK')} yLabel={tr('silhouette')} label={tr('kSel')} mark={kSelected} />
+          <KCurve ks={ks} p={p} />
         </ChartCard>
       )}
       <ChartCard title={tr('pca')} sub={tr('pcaSub')}

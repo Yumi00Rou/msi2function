@@ -760,7 +760,10 @@ func (a *App) DiskUsage() (DiskUsage, error) {
 	for _, d := range []string{a.layout.Tools(), a.layout.Envs(), a.layout.Reference(), a.layout.Mamba()} {
 		u.Tools += fsutil.DirSize(d)
 	}
-	u.Projects = fsutil.DirSize(a.layout.Projects())
+	// Every project folder (runs included), also those kept outside the data root.
+	for _, id := range a.layout.ProjectIDs() {
+		u.Projects += fsutil.DirSize(a.layout.Project(id))
+	}
 	return u, nil
 }
 

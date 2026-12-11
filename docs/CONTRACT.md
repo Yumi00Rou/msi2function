@@ -55,7 +55,10 @@ runId 格式：`YYYYMMDD-HHMMSS-<stepId>`。
              "unassigned": 57, "total": 1775, "unassignedFraction": 0.032, "segParams": {"method": "kmeans", "k": 4, "seed": 1, "r": 1, "s": 3}},
   "params": {
     "s2": {"reference": "periportal", "comparison": "pericentral", "exclude": ["VESSEL"], "method": "import"},
-    "s4": {"ionMode": "negative", "workers": 4}
+    "s3": {"log2fc": 0.25, "fdr": 0.05, "pAdjust": "BH", "tilePixels": 20, "regionMinPixels": 30},
+    "s4": {"ionMode": "negative", "workers": 4, "minRho": 0.8, "minMzGap": 10, "precursorPpm": 10, "fragmentPpm": 15, "minMatchedPeaks": 2},
+    "s5": {"ms1Ppm": 10, "minPriorityScore": 0, "weights": {"pseudo": 0.7, "ms1": 0.1, "spatial": 0.2, "cluster": 0.1}},
+    "s6": {"kMode": "auto", "kMin": 2, "kMax": 8, "k": 5, "minModuleSize": 5}
   },
   "steps": {"s1": {"status": "done", "lastRun": "20261203-101500-s1", "exit": 0}},
   "plan": ["s1", "s2", "s3", "s4", "s5", "s6"]
@@ -88,7 +91,7 @@ v0.1 修订（2026-12-03，R 端实测后）：
 - `de.regions` 固定为 `[参照区, 对比区]`，log2FC = 对比区 / 参照区。
 - `de.exclude` 必须始终发送，没有排除区时发 `[]`；省略时包会默认排除 "VESSEL"。
 - 谱库匹配、MFC、证据的工作目录默认是 `<cache_dir>/work/…`。这些路径属于缓存键，Go 端不要逐次改动。
-- 第 06 步的 k 由 `select_k()` 固定在 2..8，界面不提供 k 范围参数。project.json 里不再有 `params.s6.kMin/kMax`。
+- ~~第 06 步的 k 由 `select_k()` 固定在 2..8~~（2026-12-11 起 k 范围与固定 k 可调，见 §8「第 03–06 步参数」）。
 
 ## 6. run_stage.R 命令行
 
@@ -133,7 +136,7 @@ s3–s5 差异特征为 0 时退出码仍是 0，manifest 里 `counts.de_feature
 
 ## 8. Go ⇄ 前端
 
-绑定方法（立即返回）：`ListProjects, GetProject, CreateProject, RenameProject, DeleteProject, OpenProjectFolder（在资源管理器 / 访达中打开项目文件夹）, ChooseFolder, StorageInfo（侧边栏存储块与各项目大小）, StepScript / PipelineScript（流程页 R 代码，与 run_stage.R 生成的 pipeline 列表逐项一致）, SaveTextFile, SaveBinaryFile, ToolsChooseData / ToolsLoad / ToolsCurrent / ToolsRun / ToolsCancel / ToolsLog / ToolsCode / ToolsLoadROIs / ToolsSaveROIs（工具页：常驻 R 进程 tools/msidataset/tools_worker.R + msi_tools.R，事件 tools:progress）, AddData, ImportLabels, RegionsInfo, SegmentProject, SetRegionEdits, ToolsMatchingProjects, ToolsSendSegmentation（第 02 步区域，见下）, SaveParams, RunSteps, StopRun, ListTools, InstallTool, UninstallTool, CancelToolJob, LaunchShiny, StopShiny, ListRuns, GetRunLog, GetResult, GetSettings, SaveSettings, Env`。
+绑定方法（立即返回）：`ListProjects, GetProject, CreateProject, RenameProject, DeleteProject, OpenProjectFolder（在资源管理器 / 访达中打开项目文件夹）, ChooseFolder, StorageInfo（侧边栏存储块与各项目大小）, StepScript / PipelineScript（流程页 R 代码，与 run_stage.R 生成的 pipeline 列表逐项一致）, SaveTextFile, SaveBinaryFile, ToolsChooseData / ToolsLoad / ToolsCurrent / ToolsRun / ToolsCancel / ToolsLog / ToolsCode / ToolsLoadROIs / ToolsSaveROIs（工具页：常驻 R 进程 tools/msidataset/tools_worker.R + msi_tools.R，事件 tools:progress）, AddData, ImportLabels, RegionsInfo, SegmentProject, SetRegionEdits, ToolsMatchingProjects, ToolsSendSegmentation（第 02 步区域，见下）, SaveParams, RunSteps, StopRun, StepHistory, RestoreRun（运行历史，见下）, ListTools, InstallTool, UninstallTool, CancelToolJob, LaunchShiny, StopShiny, ListRuns, GetRunLog, GetResult, GetSettings, SaveSettings, Env`。
 
 事件（Go 推送）：
 
@@ -166,6 +169,19 @@ s3–s5 差异特征为 0 时退出码仍是 0，manifest 里 `counts.de_feature
 - 第 02 步 R 代码（`StepScript(id, "s2")`）在 pipeline 前加上区域部分：分割时为 msi_tools.R 的函数与 `mt_segment` 调用及类别 → 标签；导入时为读取标签文件；再加上区域编辑与写出 labels.tsv。
 - `GetResult(runId, name)` 返回 `{kind: "table"|"json"|"image", columns?, rows?, total?, data?, path?}`，表格最多返回前 N 行，同时给出 `total`。
 - 步骤附加信息写在 `steps.sN.note`（如 UNRESOLVED_REGIONS、缺失区域名），界面用它显示灰色提示。
+
+第 03–06 步参数、撤销、运行历史（2026-12-11，spec v4 §3.2–3.6、§4；Go：internal/project/params36.go、internal/runner/history.go）：
+- project 视图总是带完整的 `params.s3` / `s4` / `s5` / `s6`（0 = 默认值，Go 归一化后保存；前端 `api.ts` 也补齐）：
+  `s3 {log2fc 0.25, fdr 0.05, pAdjust "BH"|"bonferroni"|"holm", tilePixels 20, regionMinPixels 30}`；
+  `s4 {ionMode, workers, adducts[]（AdductsFor(ionMode) 的子集，空 = 全部）, minRho 0.8, minMzGap 10, precursorPpm 10, fragmentPpm 15, minMatchedPeaks 2}`；
+  `s5 {ms1Ppm 10, minPriorityScore 0, weights {pseudo 0.7, ms1 0.1, spatial 0.2, cluster 0.1}}`（相对权重，会归一化）；
+  `s6 {kMode "auto"|"fixed", kMin 2, kMax 8（≤ 15）, k 5, minModuleSize 5}`。
+  `SaveParams(projectId, "s3"|"s5"|"s6", v)` 校验范围（错误信息即界面提示），从该步起标为过期；s4 只改 workers 时不过期。范围与前端 `pages/workflow/paramDefs.ts` 相同。
+- config.json `pipeline.params`（msidataset ≥ 0.2.1.9002 config$params）由 `runner.pipelineParams` 生成：`de, pseudo_ms2, spectral, adducts?, mfc?（与默认不同才发）, modules（kMode = fixed 时带 k）`。R 代码页（StepScript / PipelineScript）在 pipeline 列表中写出同样的 `params = list(...)`（整数写成 `5L`，与 jsonlite 读 config.json 一致）。
+- `StepHistory(projectId, stepId)` → `[{runId, started, status, durationSec, current, changed: [{key: "s3.log2fc", then, now}]}]`，新的在前；`changed` 是这次运行的参数与当前参数的差异（s4 不含 workers）。`RestoreRun(projectId, runId)` → project：该步参数回到那次运行的值、显示那次结果，之后的步骤变为过期；只能恢复 done / insufficient 的运行。
+- 每步保留的运行数 = settings.json `historyKeep`（1–20，0 / 缺省 = 3），每次运行后删除更早的（当前显示的运行不删）。运行目录在项目文件夹内，侧边栏 StorageInfo 与首选项 DiskUsage 都计入（DiskUsage 也计入放在数据根目录外的项目）。
+- 撤销 / 重做只在前端：每个项目每一步一组栈（store `undo["<projectId>:<stepId>"]`，切换项目或关闭项目时清空），快照为该步面板编辑的参数（s2：参照 / 对比区与区域编辑列表；s3：对比区与 s3）；撤销 = 用快照再调用 SaveParams / SetRegionEdits。工具页 ROI 绘制的撤销栈在组件内。
+- 「全部运行」从第一个未完成（通常是第一个过期）的步骤开始，之前完成且有效的步骤不再运行。
 
 工具 id：`msi`（msidataset 分析环境）、`ref`（参考资源）、`sha/shb/shc`（Shiny 应用，待定）。
 
