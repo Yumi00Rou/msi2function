@@ -389,8 +389,9 @@ func (a *App) importData(projectID, path, mzPath string) (*project.Project, erro
 	return a.view(p), nil
 }
 
-// ImportLabels opens a TSV dialog, validates x/y/region, copies the file to
-// data/labels.tsv and returns the updated project.
+// ImportLabels opens a dialog for a label table (CSV / TSV: x, y, label) or
+// a label image (PNG / TIFF), checks it against the data pixels and makes it
+// the step-02 regions (app_regions.go). Cancelling returns the unchanged project.
 func (a *App) ImportLabels(projectID string) (*project.Project, error) {
 	p, err := a.store.Get(projectID)
 	if err != nil {
@@ -400,8 +401,10 @@ func (a *App) ImportLabels(projectID string) (*project.Project, error) {
 		return nil, err
 	}
 	path, err := wruntime.OpenFileDialog(a.ctx, wruntime.OpenDialogOptions{
-		Title:   a.tr("选择区域标注文件（TSV：x、y、region）", "Choose the region-label file (TSV: x, y, region)"),
-		Filters: []wruntime.FileFilter{{DisplayName: "TSV", Pattern: "*.tsv;*.txt"}},
+		Title: a.tr("选择区域标签：表格（x、y、label）或标签图（PNG / TIFF）", "Choose region labels: a table (x, y, label) or a label image (PNG / TIFF)"),
+		Filters: []wruntime.FileFilter{
+			{DisplayName: a.tr("标签表或标签图", "Label table or image"), Pattern: "*.tsv;*.csv;*.txt;*.png;*.tif;*.tiff"},
+		},
 	})
 	if err != nil {
 		return nil, apperr.New("无法打开文件对话框。", err)
@@ -410,56 +413,6 @@ func (a *App) ImportLabels(projectID string) (*project.Project, error) {
 		return a.view(p), nil
 	}
 	return a.importLabels(p, path)
-}
-
-func (a *App) importLabels(p *project.Project, path string) (*project.Project, error) {
-	res, err := importer.ValidateLabels(path, a.dataPixels(p))
-	if err != nil {
-		return nil, err
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, apperr.New("标注文件读不出来。", err)
-	}
-	if err := fsutil.WriteFileAtomic(filepath.Join(a.layout.ProjectData(p.ID), "labels.tsv"), b); err != nil {
-		return nil, apperr.New("复制标注文件失败。", err)
-	}
-	q, err := a.store.Update(p.ID, func(q *project.Project) error {
-		q.Labels = &project.Labels{File: "data/labels.tsv", Regions: res.Regions}
-		if s2 := q.Params.S2; s2 != nil {
-			known := map[string]bool{}
-			for _, r := range res.Regions {
-				known[r.Name] = true
-			}
-			if !known[s2.Reference] || !known[s2.Comparison] {
-				q.Params.S2 = nil // the chosen regions no longer exist
-			}
-		}
-		if q.Params.S2 == nil || q.Params.S2.Reference == "" {
-			q.Params.S2 = project.DefaultS2(res.Regions)
-		}
-		project.MarkStale(q, "s1", true) // labels are part of the config hash
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return a.view(q), nil
-}
-
-// dataPixels reads "pixels" from the latest s1 summary.json (0 if unknown).
-func (a *App) dataPixels(p *project.Project) int {
-	st := p.Steps["s1"]
-	if st == nil || st.LastRun == "" || (st.Status != project.Done && st.Status != project.Stale) {
-		return 0
-	}
-	var sum struct {
-		Pixels int `json:"pixels"`
-	}
-	if fsutil.ReadJSON(filepath.Join(a.layout.Run(p.ID, st.LastRun), "outputs", "summary.json"), &sum) != nil {
-		return 0
-	}
-	return sum.Pixels
 }
 
 // SaveParams stores step parameters (s2, s4) or the run plan ("plan",
@@ -728,7 +681,11 @@ func (a *App) StepScript(projectID, stepID string) (Script, error) {
 	if src == "run" {
 		note = "Parameters: run " + p.Steps[stepID].LastRun + "."
 	}
-	return Script{Name: runner.StepFileName(stepID), Code: runner.StepScript(cfg, note), Source: src}, nil
+	pre := ""
+	if stepID == "s2" {
+		pre = a.regionsScript(p)
+	}
+	return Script{Name: runner.StepFileName(stepID), Code: runner.StepScriptWith(cfg, note, pre), Source: src}, nil
 }
 
 // PipelineScript returns pipeline.R: every step in order with the current settings.

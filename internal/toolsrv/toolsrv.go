@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,6 +52,7 @@ type Server struct {
 	cancelled bool
 	nextID    int
 	path      string          // dataset the user chose
+	loadArgs  map[string]any  // extra "load" parameters (mz of a pixel CSV)
 	info      json.RawMessage // load result, nil when the worker does not hold the dataset
 	log       []string
 }
@@ -232,16 +234,33 @@ func (s *Server) request(cmd string, params any) (json.RawMessage, error) {
 
 // Load reads a dataset into the worker; its result describes the dataset.
 func (s *Server) Load(path string, workers int) (json.RawMessage, error) {
-	s.reqMu.Lock()
-	defer s.reqMu.Unlock()
-	return s.loadLocked(path, workers)
+	return s.LoadWith(path, nil, workers)
 }
 
-func (s *Server) loadLocked(path string, workers int) (json.RawMessage, error) {
+// LoadWith is Load with extra "load" parameters, e.g. {"mz": <m/z list file
+// or values>} for a pixel CSV.
+func (s *Server) LoadWith(path string, extra map[string]any, workers int) (json.RawMessage, error) {
+	s.reqMu.Lock()
+	defer s.reqMu.Unlock()
+	return s.loadLocked(path, extra, workers)
+}
+
+// LoadArgs returns the extra load parameters of the current dataset.
+func (s *Server) LoadArgs() map[string]any {
 	s.mu.Lock()
-	s.path = path
+	defer s.mu.Unlock()
+	return s.loadArgs
+}
+
+func (s *Server) loadLocked(path string, extra map[string]any, workers int) (json.RawMessage, error) {
+	s.mu.Lock()
+	s.path, s.loadArgs = path, extra
 	s.mu.Unlock()
-	res, err := s.request("load", map[string]any{"path": path, "workers": workers})
+	req := map[string]any{"path": path, "workers": workers}
+	for k, v := range extra {
+		req[k] = v
+	}
+	res, err := s.request("load", req)
 	if err != nil {
 		return nil, err
 	}
@@ -254,10 +273,8 @@ func (s *Server) loadLocked(path string, workers int) (json.RawMessage, error) {
 // Run executes a tool on the loaded dataset, reloading it first when the
 // worker was restarted (after Cancel or a crash).
 func (s *Server) Run(cmd string, params json.RawMessage, workers int) (json.RawMessage, error) {
-	switch cmd {
-	case "ion_image", "mean_spectrum", "segment", "roi_stats", "diff", "group_values":
-	default:
-		return nil, apperr.Msg(fmt.Sprintf("未知工具 %s。", cmd))
+	if err := knownTool(cmd); err != nil {
+		return nil, err
 	}
 	s.reqMu.Lock()
 	defer s.reqMu.Unlock()
@@ -266,11 +283,46 @@ func (s *Server) Run(cmd string, params json.RawMessage, workers int) (json.RawM
 		return nil, apperr.Msg("请先载入数据集。")
 	}
 	if info == nil || !s.alive() {
-		if _, err := s.loadLocked(path, workers); err != nil {
+		if _, err := s.loadLocked(path, s.LoadArgs(), workers); err != nil {
 			return nil, err
 		}
 	}
 	return s.request(cmd, params)
+}
+
+func knownTool(cmd string) error {
+	switch cmd {
+	case "ion_image", "mean_spectrum", "segment", "roi_stats", "diff", "group_values":
+		return nil
+	}
+	return apperr.Msg(fmt.Sprintf("未知工具 %s。", cmd))
+}
+
+// RunOn executes a tool on the dataset path (with extra load parameters),
+// loading it first unless the worker already holds exactly that dataset.
+// The dataset then stays loaded: the Tools page shows it as its dataset.
+func (s *Server) RunOn(path string, extra map[string]any, cmd string, params json.RawMessage, workers int) (json.RawMessage, error) {
+	if err := knownTool(cmd); err != nil {
+		return nil, err
+	}
+	s.reqMu.Lock()
+	defer s.reqMu.Unlock()
+	cur, info := s.Current()
+	if cur != path || !reflect.DeepEqual(s.LoadArgs(), extra) || info == nil || !s.alive() {
+		if _, err := s.loadLocked(path, extra, workers); err != nil {
+			return nil, err
+		}
+	}
+	return s.request(cmd, params)
+}
+
+// Busy reports whether a request (load or tool run) is in progress.
+func (s *Server) Busy() bool {
+	if s.reqMu.TryLock() {
+		s.reqMu.Unlock()
+		return false
+	}
+	return true
 }
 
 func (s *Server) alive() bool {

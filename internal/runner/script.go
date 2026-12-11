@@ -120,9 +120,19 @@ func orDash(s string) string {
 // StepScript is the R code of one step. source describes where the
 // parameters come from (a finished run, or the current settings).
 func StepScript(cfg *Config, source string) string {
+	return StepScriptWith(cfg, source, "")
+}
+
+// StepScriptWith is StepScript with extra R code (e.g. how step 02 made the
+// labels file) between the header and the pipeline list.
+func StepScriptWith(cfg *Config, source, pre string) string {
 	n := strings.TrimPrefix(cfg.Step, "s")
 	var b strings.Builder
 	b.WriteString(header("Step "+n+" · "+StepTitle[cfg.Step], source, cfg))
+	if pre != "" {
+		b.WriteString(strings.TrimRight(pre, "\n"))
+		b.WriteString("\n\n# ---- Pipeline ----\n")
+	}
 	b.WriteString(pipelineR(cfg))
 	b.WriteString(fmt.Sprintf("\nres <- msidataset::run_pipeline(pipeline, to = %s, cache_dir = cache_dir)\n", strconv.Quote(cfg.To)))
 	return b.String()

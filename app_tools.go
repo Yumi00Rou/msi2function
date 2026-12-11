@@ -124,7 +124,7 @@ func (a *App) ToolsLog() []string { return a.toolsrv.Log() }
 // ToolsCode returns the R script of one tool run (functions + call).
 func (a *App) ToolsCode(cmd string, params json.RawMessage) (Script, error) {
 	path, _ := a.toolsrv.Current()
-	code, err := toolsrv.Code(filepath.Join(a.toolsDir(), "msi_tools.R"), path, cmd, params)
+	code, err := toolsrv.CodeWith(filepath.Join(a.toolsDir(), "msi_tools.R"), path, a.toolsrv.LoadArgs(), cmd, params)
 	if err != nil {
 		return Script{}, apperr.New("无法生成 R 代码。", err)
 	}

@@ -15,6 +15,10 @@ import {
   type ShinyApp,
   type Project,
   type ProjectParams,
+  type RegionEdit,
+  type RegionMethod,
+  type RegionsInfo,
+  type SegParams,
   type ResultPayload,
   type RunRecord,
   type Settings,
@@ -126,6 +130,10 @@ export interface AppState {
   tGroups: { source: 'segment' | 'roi'; names: string[]; cells: number[][] } | null;
   /** Results kept per tool while the dataset stays the same. */
   tResults: Record<string, unknown>;
+  /** Step 02 per project: data grid and saved segmentation (RegionsInfo). */
+  regions: Record<string, RegionsInfo>;
+  /** Project whose step-02 segmentation is running in the Tools worker (null = none). */
+  regionSeg: string | null;
 }
 
 export const LOG_LIMIT = 2000;
@@ -186,6 +194,8 @@ export class AppStore {
     tIonMz: null,
     tGroups: null,
     tResults: {},
+    regions: {},
+    regionSeg: null,
   };
 
   private listeners = new Set<() => void>();
@@ -650,9 +660,94 @@ export class AppStore {
     if (!p) return;
     try {
       const next = await api.ImportLabels(p.id);
-      this.replaceProject(next);
-      if (next.labels) this.toast(this.t('toLabels', { f: next.labels.file.replace(/^data\//, ''), n: next.labels.regions.length }));
-      if (STEP_IDS.some((id) => next.steps[id]?.status === 'stale')) this.set((s) => ({ staleWarn: { ...s.staleWarn, [p.id]: true } }));
+      if (JSON.stringify(next.labels) === JSON.stringify(p.labels)) return; // dialog cancelled
+      this.regionsChanged(next);
+      if (next.labels) this.toast(this.t('toLabels', { f: next.labels.source ?? next.labels.file.replace(/^(data|regions)\//, ''), n: next.labels.regions.length }));
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  // ---------------------------------------------------------------- step 02 regions
+  /** New regions or edits arrived: store the project, warn about stale steps, refresh RegionsInfo. */
+  private regionsChanged(next: Project) {
+    this.replaceProject(next);
+    if (STEP_IDS.some((id) => next.steps[id]?.status === 'stale')) this.set((s) => ({ staleWarn: { ...s.staleWarn, [next.id]: true } }));
+    void this.loadRegions(next.id);
+  }
+  async loadRegions(pid: string) {
+    try {
+      const info = await api.RegionsInfo(pid);
+      this.set((s) => ({ regions: { ...s.regions, [pid]: info } }));
+    } catch {
+      /* the panel shows what the project has */
+    }
+  }
+  async setRegionMethod(method: RegionMethod) {
+    const p = this.current;
+    if (!p || p.params.s2.method === method) return;
+    await this.saveParams('s2', { ...p.params.s2, method }, false);
+  }
+  /** Step 02 Segmentation: the Tools segmentation on the project's data (the Tools worker loads it). */
+  async segmentProject(params: SegParams) {
+    const p = this.current;
+    if (!p || this.state.tBusy || this.state.tLoad) return;
+    this.set({ tBusy: { cmd: 'segment', fraction: -1, stage: '' }, regionSeg: p.id });
+    try {
+      const next = await api.SegmentProject(p.id, params);
+      this.regionsChanged(next);
+      this.toast(this.t('toSegmented', { n: next.labels?.regions.length ?? 0 }));
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.set({ tBusy: null, regionSeg: null });
+      await this.syncToolsDataset();
+    }
+  }
+  /** The Tools worker may now hold another dataset (a project's data): show it on the Tools page. */
+  async syncToolsDataset() {
+    try {
+      const cur = await api.ToolsCurrent();
+      if (cur.path !== (this.state.tds?.path ?? '')) {
+        this.set({ tds: cur.info, tdsPath: cur.path, tResults: {}, tGroups: null, tIonMz: null });
+      }
+    } catch {
+      /* keep the Tools page as it is */
+    }
+  }
+  async setRegionEdits(edits: RegionEdit[]) {
+    const p = this.current;
+    if (!p) return false;
+    try {
+      this.regionsChanged(await api.SetRegionEdits(p.id, edits));
+      return true;
+    } catch (e) {
+      this.fail(e);
+      return false;
+    }
+  }
+  renameRegion(from: string, to: string) {
+    const p = this.current;
+    to = to.trim();
+    if (!p?.labels || !to || to === from) return Promise.resolve(false);
+    return this.setRegionEdits([...(p.labels.edits ?? []), { op: 'rename', from: [from], to }]);
+  }
+  mergeRegions(from: string[], to: string) {
+    const p = this.current;
+    if (!p?.labels || from.length < 2 || !to.trim()) return Promise.resolve(false);
+    return this.setRegionEdits([...(p.labels.edits ?? []), { op: 'merge', from, to: to.trim() }]);
+  }
+  undoRegionEdit() {
+    const edits = this.current?.labels?.edits ?? [];
+    if (!edits.length) return Promise.resolve(false);
+    return this.setRegionEdits(edits.slice(0, -1));
+  }
+  /** Tools Segmentation → Send to project. */
+  async sendSegmentation(pid: string, params: SegParams, result: unknown) {
+    try {
+      const next = await api.ToolsSendSegmentation(pid, params, result);
+      this.regionsChanged(next);
+      this.toast(this.t('toSentSeg', { p: next.name }), { action: { label: this.t('openStep2'), run: () => this.openStep(pid, 's2') } });
     } catch (e) {
       this.fail(e);
     }

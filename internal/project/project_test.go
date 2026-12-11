@@ -41,19 +41,29 @@ func eq(a, b []string) bool {
 }
 
 func withLabels(p *Project) *Project {
-	p.Labels = &Labels{File: "data/labels.tsv", Regions: []Region{{"periportal", 10}, {"pericentral", 12}, {"VESSEL", 3}}}
+	p.Labels = &Labels{File: "data/labels.tsv", Regions: []Region{{Name: "periportal", Pixels: 10}, {Name: "pericentral", Pixels: 12}, {Name: "VESSEL", Pixels: 3}}}
 	return p
 }
 
-func TestStaleOnS2RegionsMarksAll(t *testing.T) {
+func TestStaleOnS2RegionsMarksFromS2(t *testing.T) {
 	p := withLabels(New("x", "x", 4, time.Now()))
 	doneAll(p)
 	changed, err := ApplyParams(p, "s2", []byte(`{"reference":"periportal","comparison":"pericentral","exclude":["VESSEL"]}`))
 	if err != nil || !changed {
 		t.Fatalf("changed=%v err=%v", changed, err)
 	}
-	if want := []string{Stale, Stale, Stale, Stale, Stale, Stale}; !eq(statuses(p), want) {
+	// Per-stage hashing (upcoming msidataset): step 01 stays valid.
+	if want := []string{Done, Stale, Stale, Stale, Stale, Stale}; !eq(statuses(p), want) {
 		t.Errorf("statuses = %v", statuses(p))
+	}
+	// Only the method changes: stored, nothing stale.
+	doneAll(p)
+	changed, err = ApplyParams(p, "s2", []byte(`{"reference":"periportal","comparison":"pericentral","exclude":["VESSEL"],"method":"import"}`))
+	if err != nil || !changed || p.Params.S2.Method != "import" || statuses(p)[1] != Done {
+		t.Errorf("method change: changed=%v err=%v method=%q statuses=%v", changed, err, p.Params.S2.Method, statuses(p))
+	}
+	if _, err := ApplyParams(p, "s2", []byte(`{"method":"magic"}`)); err == nil {
+		t.Error("unknown method accepted")
 	}
 	// Same values again (exclude order differs): no change, nothing stale.
 	doneAll(p)
@@ -219,7 +229,7 @@ func TestViewFillsDefaultParams(t *testing.T) {
 		t.Fatal("View must not change the stored project")
 	}
 	b, _ := json.Marshal(v)
-	if !strings.Contains(string(b), `"s2":{"reference":"","comparison":"","exclude":[]}`) {
+	if !strings.Contains(string(b), `"s2":{"reference":"","comparison":"","exclude":[],"method":"segmentation"}`) {
 		t.Fatalf("json = %s", b)
 	}
 	if v.Steps["s2"].Status != Blocked {
@@ -228,11 +238,11 @@ func TestViewFillsDefaultParams(t *testing.T) {
 }
 
 func TestDefaultS2(t *testing.T) {
-	got := DefaultS2([]Region{{"VESSEL", 9000}, {"medulla", 2134}, {"cortex", 3072}})
+	got := DefaultS2([]Region{{Name: "VESSEL", Pixels: 9000}, {Name: "medulla", Pixels: 2134}, {Name: "cortex", Pixels: 3072}})
 	if got == nil || got.Reference != "cortex" || got.Comparison != "medulla" || len(got.Exclude) != 1 || got.Exclude[0] != "VESSEL" {
 		t.Fatalf("DefaultS2 = %+v", got)
 	}
-	if DefaultS2([]Region{{"cortex", 10}, {"VESSEL", 5}}) != nil {
+	if DefaultS2([]Region{{Name: "cortex", Pixels: 10}, {Name: "VESSEL", Pixels: 5}}) != nil {
 		t.Fatal("one usable region must give nil")
 	}
 }

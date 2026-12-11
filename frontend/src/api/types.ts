@@ -51,6 +51,44 @@ export type IonMode = 'negative' | 'positive';
 export interface Region {
   name: string;
   pixels: number;
+  /** From the region table (regions/regions.tsv); Go fills both for old projects. */
+  labelId?: number;
+  color?: string;
+}
+
+/** Step 02: how regions are defined. 'he' = H&E registration (later update). */
+export type RegionMethod = 'segmentation' | 'import' | 'he';
+
+/** One region edit; applied in order on top of the raw labels (undo = drop the last). */
+export interface RegionEdit {
+  op: 'rename' | 'merge';
+  from: string[];
+  to: string;
+}
+
+/** Bounding box of the data pixel coordinates. */
+export interface DataGrid {
+  width: number;
+  height: number;
+  xmin: number;
+  ymin: number;
+  pixels: number;
+}
+
+/** Segmentation parameters (Tools → Segmentation, msi_tools.R mt_segment). */
+export interface SegParams {
+  method: 'kmeans' | 'ssc';
+  k: number;
+  seed: number;
+  r: number;
+  s: number;
+}
+
+/** RegionsInfo(projectId): data grid and the saved segmentation ({params, result}) of step 02. */
+export interface RegionsInfo {
+  grid: DataGrid | null;
+  gridError?: string;
+  segmentation: { params: SegParams; result: unknown } | null;
 }
 
 export interface ProjectData {
@@ -61,15 +99,30 @@ export interface ProjectData {
   polarity?: 'negative' | 'positive';
 }
 
+/** Step 02 regions: one label per data pixel in `file` (regions/labels.tsv; old projects data/labels.tsv). */
 export interface ProjectLabels {
   file: string;
   regions: Region[];
+  method?: 'import' | 'segmentation';
+  /** Imported file name, or e.g. "kmeans · k = 4". */
+  source?: string;
+  /** regions/labels_raw.tsv and its regions (before edits). */
+  raw?: string;
+  rawRegions?: Region[];
+  edits?: RegionEdit[];
+  /** Data pixels without a label ("unassigned"), of `total`. */
+  unassigned?: number;
+  total?: number;
+  unassignedFraction?: number;
+  segParams?: SegParams;
 }
 
 export interface S2Params {
   reference: string;
   comparison: string;
   exclude: string[];
+  /** View setting only (never makes a step stale). Go fills it in every view. */
+  method?: RegionMethod;
 }
 export interface S4Params {
   ionMode: IonMode;
@@ -351,7 +404,18 @@ export interface Backend {
   OpenProjectFolder(id: string): Promise<void>;
   /** Opens a native file picker in Go; copy progress arrives as import:progress. Resolves to the updated project when copied === total. */
   AddData(projectId: string): Promise<Project>;
+  /** Label table (CSV/TSV: x, y, label|region) or label image (PNG/TIFF) → step-02 regions. Cancel = unchanged project. */
   ImportLabels(projectId: string): Promise<Project>;
+  /** Data grid and the saved segmentation of step 02. */
+  RegionsInfo(projectId: string): Promise<RegionsInfo>;
+  /** Runs the Tools segmentation on the project's data (loads it into the Tools worker) and makes the clusters the regions. */
+  SegmentProject(projectId: string, params: SegParams): Promise<Project>;
+  /** Replaces the whole region edit list (rename / merge). */
+  SetRegionEdits(projectId: string, edits: RegionEdit[]): Promise<Project>;
+  /** Projects whose data is the file loaded in Tools. */
+  ToolsMatchingProjects(): Promise<{ id: string; name: string }[]>;
+  /** Tools Segmentation → "Send to project": the result becomes that project's step-02 regions. */
+  ToolsSendSegmentation(projectId: string, params: SegParams, result: unknown): Promise<Project>;
   /** stepId 'plan' stores the run plan ({plan: StepId[]}). Returns the project with downstream steps marked stale. */
   SaveParams(projectId: string, stepId: ParamStep | 'plan', params: unknown): Promise<Project>;
   RunSteps(projectId: string, stepIds: StepId[]): Promise<string>;

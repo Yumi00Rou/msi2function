@@ -31,7 +31,11 @@
   tools/  envs/msidataset/  reference/<ver>/  mamba/
   projects/<projectId>/
     project.json
-    data/        # <name>.imzML + <name>.ibd，或 pixels.csv；labels.tsv
+    data/        # <name>.imzML + <name>.ibd，或 pixels.csv（旧项目还有 labels.tsv）
+    regions/     # 第 02 步（2026-12-11）：coords.json（数据像素坐标缓存）
+                 # labels_raw.tsv（x, y, region：导入或分割得到，每个数据像素一行，数据顺序，无标签 = unassigned）
+                 # labels.tsv（labels_raw.tsv 再套用区域编辑；流程读取它）
+                 # regions.tsv（label_id, name, color, pixel_count）；segmentation.json（分割参数与结果）
     cache/       # run_pipeline 检查点
     runs/<runId>/
       config.json  run.log  outputs/
@@ -45,9 +49,12 @@ runId 格式：`YYYYMMDD-HHMMSS-<stepId>`。
 {
   "id": "liver-demo", "name": "Liver demo", "desc": "", "created": "2026-12-03T10:00:00Z",
   "data": {"format": "imzml", "files": ["data/sample.imzML", "data/sample.ibd"], "bytes": 0},
-  "labels": {"file": "data/labels.tsv", "regions": [{"name": "periportal", "pixels": 1200}]},
+  "labels": {"file": "regions/labels.tsv", "regions": [{"name": "periportal", "pixels": 1200, "labelId": 1, "color": "#0072B2"}],
+             "method": "import", "source": "labels.csv", "raw": "regions/labels_raw.tsv", "rawRegions": [...],
+             "edits": [{"op": "rename", "from": ["label_1"], "to": "periportal"}, {"op": "merge", "from": ["a", "b"], "to": "ab"}],
+             "unassigned": 57, "total": 1775, "unassignedFraction": 0.032, "segParams": {"method": "kmeans", "k": 4, "seed": 1, "r": 1, "s": 3}},
   "params": {
-    "s2": {"reference": "periportal", "comparison": "pericentral", "exclude": ["VESSEL"]},
+    "s2": {"reference": "periportal", "comparison": "pericentral", "exclude": ["VESSEL"], "method": "import"},
     "s4": {"ionMode": "negative", "workers": 4}
   },
   "steps": {"s1": {"status": "done", "lastRun": "20261203-101500-s1", "exit": 0}},
@@ -126,7 +133,7 @@ s3–s5 差异特征为 0 时退出码仍是 0，manifest 里 `counts.de_feature
 
 ## 8. Go ⇄ 前端
 
-绑定方法（立即返回）：`ListProjects, GetProject, CreateProject, RenameProject, DeleteProject, OpenProjectFolder（在资源管理器 / 访达中打开项目文件夹）, ChooseFolder, StorageInfo（侧边栏存储块与各项目大小）, StepScript / PipelineScript（流程页 R 代码，与 run_stage.R 生成的 pipeline 列表逐项一致）, SaveTextFile, SaveBinaryFile, ToolsChooseData / ToolsLoad / ToolsCurrent / ToolsRun / ToolsCancel / ToolsLog / ToolsCode / ToolsLoadROIs / ToolsSaveROIs（工具页：常驻 R 进程 tools/msidataset/tools_worker.R + msi_tools.R，事件 tools:progress）, AddData, ImportLabels, SaveParams, RunSteps, StopRun, ListTools, InstallTool, UninstallTool, CancelToolJob, LaunchShiny, StopShiny, ListRuns, GetRunLog, GetResult, GetSettings, SaveSettings, Env`。
+绑定方法（立即返回）：`ListProjects, GetProject, CreateProject, RenameProject, DeleteProject, OpenProjectFolder（在资源管理器 / 访达中打开项目文件夹）, ChooseFolder, StorageInfo（侧边栏存储块与各项目大小）, StepScript / PipelineScript（流程页 R 代码，与 run_stage.R 生成的 pipeline 列表逐项一致）, SaveTextFile, SaveBinaryFile, ToolsChooseData / ToolsLoad / ToolsCurrent / ToolsRun / ToolsCancel / ToolsLog / ToolsCode / ToolsLoadROIs / ToolsSaveROIs（工具页：常驻 R 进程 tools/msidataset/tools_worker.R + msi_tools.R，事件 tools:progress）, AddData, ImportLabels, RegionsInfo, SegmentProject, SetRegionEdits, ToolsMatchingProjects, ToolsSendSegmentation（第 02 步区域，见下）, SaveParams, RunSteps, StopRun, ListTools, InstallTool, UninstallTool, CancelToolJob, LaunchShiny, StopShiny, ListRuns, GetRunLog, GetResult, GetSettings, SaveSettings, Env`。
 
 事件（Go 推送）：
 
@@ -145,6 +152,17 @@ s3–s5 差异特征为 0 时退出码仍是 0，manifest 里 `counts.de_feature
 - `CreateProject(name, desc)`；`CancelToolJob(toolId)`。
 - 运行计划用 `SaveParams(projectId, "plan", {plan: [...]})` 保存，不改上游状态。
 - `AddData(projectId)` 在复制完成后返回更新后的 project；`ImportLabels(projectId)` 返回更新后的 project。
+
+第 02 步区域（2026-12-11，app_regions.go，internal/regions）：
+- 三种方式（`params.s2.method`：`segmentation` | `import` | `he`；只是界面设置，不使步骤过期；旧项目有标签时默认 `import`，否则 `segmentation`），输出相同：`regions/labels.tsv` + `regions/regions.tsv`，`labels.file` 指向前者（旧项目的 `data/labels.tsv` 照常读取）。`labels.regions` 不含 unassigned；`labels.unassigned` / `total` / `unassignedFraction` 给出未分配像素。有未分配像素时 config 的 `de.exclude` 自动加上 `"unassigned"`。
+- 数据像素坐标：Go 直接流式读取 imzML（每个 `<spectrum>` 的 IMS:1000050 / IMS:1000051，也查 referenceableParamGroup），像素表 CSV 取前两列；按数据文件路径、大小、修改时间缓存在 `regions/coords.json`。网格 = 坐标外接矩形，cell = (y − ymin) × width + (x − xmin)，与 msi_tools.R 相同。
+- `ImportLabels(projectId)`：表格（CSV / TSV / 分号，列 x、y、label 或 region）或标签图（PNG / TIFF；灰度、调色板或 16 位，像素值即标签，0 = 未分配，名为 `label_<值>`；彩色图每种颜色一个标签，黑色 / 透明 = 未分配）。标签图必须与数据网格同样大小；坐标不在数据里会报数量与示例。
+- `RegionsInfo(projectId)` → `{grid: {width, height, xmin, ymin, pixels} | null, gridError?, segmentation: {params, result} | null}`。
+- `SegmentProject(projectId, params)`：`params` 同工具页分割 `{method, k, seed, r, s}`；在工具进程（tools_worker.R + msi_tools.R `mt_segment`）中载入项目自己的数据（像素表 CSV 连同 m/z 列表），类别 → `cluster_1…cluster_k`，返回 project。之后工具进程保留该数据，工具页（前端 `syncToolsDataset`）显示它，其旧结果清空。
+- `SetRegionEdits(projectId, edits)`：整体替换编辑列表（`rename` / `merge`，按顺序套用在 labels_raw.tsv 上），参照区 / 对比区 / 排除区随改名合并而改名；撤销 = 去掉最后一项再调用。
+- `ToolsMatchingProjects()` → `[{id, name}]`：数据与工具页数据集是同一文件（同路径，或大小相同且同名或内容相同）的项目。`ToolsSendSegmentation(projectId, params, result)`：把工具页的分割结果设为该项目的区域。
+- 区域变化（导入、分割、编辑、s2 参数）从第 02 步起标为过期（`MarkStale(p, "s2", false)`）：即将发布的 msidataset 按阶段计算哈希，第 01 步不再受影响。
+- 第 02 步 R 代码（`StepScript(id, "s2")`）在 pipeline 前加上区域部分：分割时为 msi_tools.R 的函数与 `mt_segment` 调用及类别 → 标签；导入时为读取标签文件；再加上区域编辑与写出 labels.tsv。
 - `GetResult(runId, name)` 返回 `{kind: "table"|"json"|"image", columns?, rows?, total?, data?, path?}`，表格最多返回前 N 行，同时给出 `total`。
 - 步骤附加信息写在 `steps.sN.note`（如 UNRESOLVED_REGIONS、缺失区域名），界面用它显示灰色提示。
 

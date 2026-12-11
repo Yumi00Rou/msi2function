@@ -3,6 +3,7 @@ package runner
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 
 	"msi2function/internal/apperr"
 	"msi2function/internal/fsutil"
@@ -120,6 +121,11 @@ func BuildConfig(p *project.Project, stepID string, in ConfigInput) (*Config, er
 	}
 	if s2 := p.Params.S2; s2 != nil && s2.Reference != "" && s2.Comparison != "" {
 		ex := append([]string{}, s2.Exclude...) // never nil: always serialised as []
+		// Data pixels without a label are "unassigned" in the labels file
+		// (step 02 v2); like every other region outside the comparison, leave them out.
+		if p.Labels != nil && p.Labels.Unassigned > 0 && !slices.Contains(ex, "unassigned") {
+			ex = append(ex, "unassigned")
+		}
 		pl.DE = &DE{Regions: []string{s2.Reference, s2.Comparison}, Exclude: ex}
 	}
 	pl.IonMode = "negative"

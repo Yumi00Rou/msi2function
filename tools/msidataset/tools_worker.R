@@ -34,7 +34,8 @@ handle <- function(id, cmd, p) {
                 cardinal = as.character(utils::packageVersion("Cardinal"))),
     load = {
       DS <<- NULL; gc()
-      DS <<- mt_load(p$path, cache_dir = cache_dir, progress = progress, workers = as.integer(p$workers %||% 4L))
+      DS <<- mt_load(p$path, cache_dir = cache_dir, progress = progress, workers = as.integer(p$workers %||% 4L),
+                     mz = if (is.null(p$mz)) NULL else if (is.list(p$mz)) as.numeric(unlist(p$mz)) else p$mz)
       list(path = DS$path, width = DS$width, height = DS$height, pixels = length(DS$cell),
            mz_min = DS$mz_range[1], mz_max = DS$mz_range[2], peaks = length(DS$peaks$mz),
            ion_mode = DS$ion_mode, pixel_size = DS$pixel_size, centroided = DS$centroided)
