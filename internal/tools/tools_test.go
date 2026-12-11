@@ -166,7 +166,7 @@ func TestExtractRejectsTraversal(t *testing.T) {
 
 func TestVendorOrderAndMsiUnsupported(t *testing.T) {
 	dir := t.TempDir()
-	for _, n := range []string{"msidataset_0.2.1.9001.tar.gz", "massdataset_0.99.3.tar.gz"} {
+	for _, n := range []string{"msidataset_0.2.1.9002.tar.gz", "massdataset_0.99.3.tar.gz"} {
 		os.WriteFile(filepath.Join(dir, n), nil, 0o644)
 	}
 	got, err := vendorTarballs(dir)
@@ -187,7 +187,7 @@ func TestNeedsUpdateAndBundledVersion(t *testing.T) {
 		t.Fatal("NeedsUpdate")
 	}
 	m := &Manager{Bundled: filepath.Join("..", "..", "tools")}
-	if v := m.BundledVersion(); v != "0.2.1.9001" {
+	if v := m.BundledVersion(); v != "0.2.1.9002" {
 		t.Fatalf("BundledVersion = %q", v)
 	}
 }

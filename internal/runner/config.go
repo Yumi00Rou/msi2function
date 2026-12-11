@@ -31,6 +31,8 @@ type Pipeline struct {
 	VectorLibrary *string   `json:"vector_library"`
 	Evidence      *Evidence `json:"evidence"`
 	Resources     *string   `json:"resources"`
+	// Params is msidataset >= 0.2.1.9002 config$params (steps 03-06).
+	Params map[string]any `json:"params,omitempty"`
 }
 
 // Input is handed to read_msi_data() as-is. Mz is null for imzML; for CSV
@@ -135,6 +137,7 @@ func BuildConfig(p *project.Project, stepID string, in ConfigInput) (*Config, er
 	if in.GOOS == "windows" {
 		pl.Spectral.Workers = 1 // mclapply cannot fork on Windows (guide §13)
 	}
+	pl.Params = pipelineParams(p)
 	if in.RefRoot != "" {
 		v := filepath.Join(in.RefRoot, RefVectorLibrary)
 		pl.VectorLibrary = &v
@@ -155,4 +158,46 @@ func BuildConfig(p *project.Project, stepID string, in ConfigInput) (*Config, er
 		return nil, apperr.Msg("参考资源里没有正离子资源，第 04 步只能选负离子。")
 	}
 	return cfg, nil
+}
+
+// pipelineParams maps the stored step 03-06 parameters to msidataset config$params.
+// de / pseudo_ms2 / spectral / modules are always sent (explicit defaults give the
+// same cache keys as omitted ones); mfc only when changed, because its defaults
+// come from the matching_config YAML of the reference pack.
+func pipelineParams(p *project.Project) map[string]any {
+	s3, s5, s6 := p.EffectiveS3(), p.EffectiveS5(), p.EffectiveS6()
+	s4 := project.S4Params{}
+	if p.Params.S4 != nil {
+		s4 = *p.Params.S4
+	}
+	or := func(v, d float64) float64 {
+		if v == 0 {
+			return d
+		}
+		return v
+	}
+	peaks := s4.MinMatchedPeaks
+	if peaks == 0 {
+		peaks = project.DefaultMinPeak
+	}
+	out := map[string]any{
+		"de": map[string]any{"log2fc": s3.Log2FC, "fdr": s3.FDR, "p_adjust": s3.PAdjust,
+			"tile_pixels": s3.TilePixels, "region_min_pixels": s3.RegionMinPixels},
+		"pseudo_ms2": map[string]any{"min_rho": or(s4.MinRho, project.DefaultMinRho), "min_mz_gap": or(s4.MinMzGap, project.DefaultMzGap)},
+		"spectral": map[string]any{"precursor_ppm": or(s4.PrecursorPPM, project.DefaultPrecPPM),
+			"fragment_ppm": or(s4.FragmentPPM, project.DefaultFragPPM), "min_matched_peaks": peaks},
+	}
+	if len(s4.Adducts) > 0 {
+		out["adducts"] = s4.Adducts
+	}
+	if s5 != project.DefaultS5 {
+		out["mfc"] = map[string]any{"ms1_ppm": s5.MS1PPM, "min_priority_score": s5.MinPriorityScore,
+			"weights": map[string]any{"pseudo": s5.Weights.Pseudo, "ms1": s5.Weights.MS1, "spatial": s5.Weights.Spatial, "cluster": s5.Weights.Cluster}}
+	}
+	mod := map[string]any{"k_min": s6.KMin, "k_max": s6.KMax, "min_module_size": s6.MinModuleSize}
+	if s6.KMode == "fixed" {
+		mod["k"] = s6.K
+	}
+	out["modules"] = mod
+	return out
 }

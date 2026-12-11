@@ -45,14 +45,15 @@ func withLabels(p *Project) *Project {
 	return p
 }
 
-func TestStaleOnS2RegionsMarksAll(t *testing.T) {
+// msidataset >= 0.2.1.9002 caches per stage: a region choice re-runs from step 02.
+func TestStaleOnS2RegionsMarksFromS2(t *testing.T) {
 	p := withLabels(New("x", "x", 4, time.Now()))
 	doneAll(p)
 	changed, err := ApplyParams(p, "s2", []byte(`{"reference":"periportal","comparison":"pericentral","exclude":["VESSEL"]}`))
 	if err != nil || !changed {
 		t.Fatalf("changed=%v err=%v", changed, err)
 	}
-	if want := []string{Stale, Stale, Stale, Stale, Stale, Stale}; !eq(statuses(p), want) {
+	if want := []string{Done, Stale, Stale, Stale, Stale, Stale}; !eq(statuses(p), want) {
 		t.Errorf("statuses = %v", statuses(p))
 	}
 	// Same values again (exclude order differs): no change, nothing stale.
@@ -63,27 +64,73 @@ func TestStaleOnS2RegionsMarksAll(t *testing.T) {
 	}
 }
 
-func TestStaleOnIonModeMarksAll(t *testing.T) {
+func TestStaleOnIonModeMarksFromS4(t *testing.T) {
 	p := New("x", "x", 4, time.Now())
 	doneAll(p)
 	if _, err := ApplyParams(p, "s4", []byte(`{"ionMode":"positive","workers":4}`)); err != nil {
 		t.Fatal(err)
 	}
-	if !eq(statuses(p), []string{Stale, Stale, Stale, Stale, Stale, Stale}) {
+	if !eq(statuses(p), []string{Done, Done, Done, Stale, Stale, Stale}) {
 		t.Errorf("statuses = %v", statuses(p))
 	}
 }
 
-func TestStaleOnWorkersMarksDownstream(t *testing.T) {
+func TestStaleOnS4ParamMarksDownstream(t *testing.T) {
 	p := New("x", "x", 4, time.Now())
+	if _, err := ApplyParams(p, "s4", []byte(`{"ionMode":"negative","workers":4}`)); err != nil {
+		t.Fatal(err)
+	}
 	doneAll(p)
 	p.Steps["s2"].Status = Failed
 	p.Steps["s6"].Status = Insufficient
-	if _, err := ApplyParams(p, "s4", []byte(`{"ionMode":"negative","workers":8}`)); err != nil {
+	if _, err := ApplyParams(p, "s4", []byte(`{"ionMode":"negative","workers":4,"minRho":0.7}`)); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{Done, Failed, Done, Stale, Stale, Stale}; !eq(statuses(p), want) {
 		t.Errorf("statuses = %v, want %v", statuses(p), want)
+	}
+	// workers do not change results: nothing becomes stale
+	doneAll(p)
+	if changed, err := ApplyParams(p, "s4", []byte(`{"ionMode":"negative","workers":8,"minRho":0.7}`)); err != nil || !changed {
+		t.Fatalf("changed=%v err=%v", changed, err)
+	}
+	if want := []string{Done, Done, Done, Done, Done, Done}; !eq(statuses(p), want) {
+		t.Errorf("workers only: statuses = %v", statuses(p))
+	}
+}
+
+func TestParams36(t *testing.T) {
+	p := New("x", "x", 4, time.Now())
+	doneAll(p)
+	if _, err := ApplyParams(p, "s3", []byte(`{"log2fc":0.5}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.EffectiveS3(); got.Log2FC != 0.5 || got.FDR != 0.05 || got.PAdjust != "BH" || got.TilePixels != 20 {
+		t.Errorf("s3 defaults not filled: %+v", got)
+	}
+	if want := []string{Done, Done, Stale, Stale, Stale, Stale}; !eq(statuses(p), want) {
+		t.Errorf("s3 change: %v", statuses(p))
+	}
+	doneAll(p)
+	if _, err := ApplyParams(p, "s6", []byte(`{"kMode":"fixed","k":6}`)); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{Done, Done, Done, Done, Done, Stale}; !eq(statuses(p), want) {
+		t.Errorf("s6 change: %v", statuses(p))
+	}
+	for step, raw := range map[string]string{
+		"s3": `{"fdr":2}`, "s5": `{"weights":{"ms1":1}}`, "s6": `{"kMin":9,"kMax":4}`,
+	} {
+		if _, err := ApplyParams(p, step, []byte(raw)); err == nil {
+			t.Errorf("%s %s should fail", step, raw)
+		}
+	}
+	// adducts of the other ion mode are dropped; all = empty
+	if _, err := ApplyParams(p, "s4", []byte(`{"ionMode":"negative","adducts":["[M-H]-","[M+H]+"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if a := p.Params.S4.Adducts; len(a) != 1 || a[0] != "[M-H]-" {
+		t.Errorf("adducts = %v", a)
 	}
 }
 
@@ -92,7 +139,7 @@ func TestParamValidation(t *testing.T) {
 	bad := map[string]string{
 		"s2": `{"reference":"periportal","comparison":"periportal"}`,
 		"s4": `{"ionMode":"neutral"}`,
-		"s6": `{}`,
+		"s7": `{}`,
 	}
 	for step, raw := range bad {
 		if _, err := ApplyParams(p, step, []byte(raw)); err == nil {

@@ -1,7 +1,7 @@
 # MSI2Function tool descriptor: msidataset analysis environment.
 id: msi
 name: msidataset analysis environment
-version: 0.2.1.9001
+version: 0.2.1.9002
 platforms: [osx-arm64]          # other platforms show "not supported on this system"
 entry: run_stage.R              # micromamba run -p <env> Rscript run_stage.R --config ... --outdir ...
 environment: environment.yml
@@ -16,7 +16,7 @@ msidataset:
   base_commit: abb701748471910e5cc9cbfd03cf249cceffd86a
   patch: msidataset-msi2function.patch
   patch_sha256: b408ac19066ea02d742ef4cf473d63fb3fcf454c4190e711e41c204ca5b2e1f4
-  patched_version: 0.2.1.9001
+  patched_version: 0.2.1.9002
   # Applied after the patch above (2026-12-09): imzML parsing via CardinalIO::parseImzML,
   # because Cardinal 3.12's readMSIData(parse.only = TRUE) fails on every file; tests
   # ported to the Cardinal 3 writers. 0.2.1.9000 -> 0.2.1.9001.
@@ -26,7 +26,10 @@ msidataset:
   # Both patches are on GitHub tidymass/msidataset main since 2026-12-09:
   # 7a3f9ee (0.2.1.9000, msidataset-msi2function.patch) and ec36ecb (0.2.1.9001, imzML fix).
   # R/, tests/, NAMESPACE and NEWS.md of ec36ecb equal vendor/msidataset_0.2.1.9001.tar.gz.
-  upstream_commit: ec36ecb   # tag v0.2.1.9001
+  # 0.2.1.9002 (2026-12-11, GitHub main bba87e8): per-stage cache keys and config$params
+  # (de, pseudo_ms2, spectral, adducts, mfc, modules); defaults reproduce 0.2.1.9001 results.
+  # Written directly on main (no patch file); vendor/msidataset_0.2.1.9002.tar.gz is built from bba87e8.
+  upstream_commit: bba87e8
 
 massdataset:
   repo: https://github.com/tidymass/massdataset
@@ -38,8 +41,8 @@ vendor:
   # Built locally on Windows with R 4.5.2, R CMD build --no-build-vignettes
   # (no pandoc locally). The tarballs embed build timestamps, so a CI rebuild
   # gives different hashes: update these when CI produces the release tarballs.
-  - file: vendor/msidataset_0.2.1.9001.tar.gz
-    sha256: b59b43c361667797fd3f40d6bb37eb183845fbdff633523cb7824680b1065e53
+  - file: vendor/msidataset_0.2.1.9002.tar.gz
+    sha256: 91593daff0ef4b84c826198d87d5724e2a8f19863d7217df0d1df0de63f01ebd
   - file: vendor/massdataset_0.99.3.tar.gz
     sha256: d4474ae9cb9c8f2056ed8da165b7c3611ceece0e4d35ed0d8957788714680ec3
 

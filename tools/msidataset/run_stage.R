@@ -91,8 +91,9 @@ prepare_pipeline <- function(p, cache_dir) {
     if (!is.null(p$de$regions)) p$de$regions <- as.character(unlist(p$de$regions))
     if ("exclude" %in% names(p$de)) p$de$exclude <- as.character(unlist(p$de$exclude))
   }
-  # Working directories must be stable across runs: run_pipeline hashes the
-  # whole config (including these paths) into the cache key.
+  # Working directories stay stable across runs. Since msidataset 0.2.1.9002 each
+  # stage's cache key covers only what that stage reads (output dirs and workers
+  # are not hashed), so a changed step-3 parameter re-runs from step 3 only.
   work <- file.path(cache_dir, "work")
   if (!is.null(p$spectral) || is.null(p$step6)) {
     p$spectral <- p$spectral %||% list()
@@ -167,7 +168,7 @@ add_json <- function(m, outdir, name, x, title) {
 
 skip <- function(m, name, reason) m$skipped[[length(m$skipped) + 1L]] <- list(name = name, reason = reason)
 
-volcano_png <- function(path, de, regions) {
+volcano_png <- function(path, de, regions, fc = 0.25) {
   type <- if (isTRUE(capabilities("cairo"))) "cairo" else NULL
   args <- list(filename = path, width = 1400, height = 1200, res = 200)
   if (!is.null(type)) args$type <- type
@@ -184,7 +185,7 @@ volcano_png <- function(path, de, regions) {
                  xlab = sprintf("log2 FC (%s / %s)", regions[2], regions[1]),
                  ylab = "-log10 p", main = sprintf("%d of %d features differential",
                                                    sum(de$is_de %in% TRUE), nrow(de)))
-  graphics::abline(v = c(-0.25, 0.25), lty = 2, col = "grey50")
+  graphics::abline(v = c(-fc, fc), lty = 2, col = "grey50")
 }
 
 # ------------------------------------------------------------ viz.json ----
@@ -337,7 +338,7 @@ write_outputs <- function(res, step, to, outdir, pipeline) {
       m$counts$de_features <- sum(de$is_de %in% TRUE)
       m$counts$n_tiles <- if (nrow(de)) de$n_tiles[1] else 0L
       guard("volcano.png", {
-        volcano_png(file.path(outdir, "volcano.png"), de, regions)
+        volcano_png(file.path(outdir, "volcano.png"), de, regions, pipeline$params$de$log2fc %||% 0.25)
         m$files[[length(m$files) + 1L]] <- list(name = "volcano.png", kind = "plot", title = "Volcano plot")
       })
     }) else {

@@ -21,7 +21,7 @@ func TestEnglishCoversAllMessages(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == "frontend" || d.Name() == ".git" || p == filepath.Join(root, "tools") || d.Name() == "build") {
+		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == "frontend" || d.Name() == ".git" || d.Name() == ".claude" || p == filepath.Join(root, "tools") || d.Name() == "build") {
 			return filepath.SkipDir
 		}
 		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {

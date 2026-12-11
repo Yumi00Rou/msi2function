@@ -104,12 +104,27 @@ type S2Params struct {
 type S4Params struct {
 	IonMode string `json:"ionMode"`
 	Workers int    `json:"workers"`
+	// msidataset 0.2.1.9002 params (zero = default, see params36.go).
+	Adducts         []string `json:"adducts,omitempty"` // subset of AdductsFor(IonMode); empty = all
+	MinRho          float64  `json:"minRho"`
+	MinMzGap        float64  `json:"minMzGap"`
+	PrecursorPPM    float64  `json:"precursorPpm"`
+	FragmentPPM     float64  `json:"fragmentPpm"`
+	MinMatchedPeaks int      `json:"minMatchedPeaks"`
+}
+
+func equalS4(a, b S4Params) bool {
+	return a.IonMode == b.IonMode && a.Workers == b.Workers && equalStrings(a.Adducts, b.Adducts) &&
+		a.MinRho == b.MinRho && a.MinMzGap == b.MinMzGap && a.PrecursorPPM == b.PrecursorPPM &&
+		a.FragmentPPM == b.FragmentPPM && a.MinMatchedPeaks == b.MinMatchedPeaks
 }
 
 type Params struct {
 	S2 *S2Params `json:"s2,omitempty"`
+	S3 *S3Params `json:"s3,omitempty"`
 	S4 *S4Params `json:"s4,omitempty"`
-	// s6 has no parameters: k is fixed at 2..8 by select_k() (CONTRACT.md §5 v0.1).
+	S5 *S5Params `json:"s5,omitempty"`
+	S6 *S6Params `json:"s6,omitempty"`
 }
 
 // StepState is the stored result of a step. Reason is only filled in views
@@ -293,34 +308,29 @@ func ApplyParams(p *Project, stepID string, raw []byte) (bool, error) {
 			return false, nil
 		}
 		p.Params.S2 = &v
-		MarkStale(p, "s1", true)
+		// msidataset >= 0.2.1.9002 keys each stage on what it reads: the compared
+		// regions and the exclusions start at define_roi / detect_de_features.
+		MarkStale(p, "s2", false)
+	case "s3", "s5", "s6":
+		return applyParams36(p, stepID, raw)
 	case "s4":
 		var v S4Params
 		if err := json.Unmarshal(raw, &v); err != nil {
 			return false, apperr.New("第 04 步参数格式不对。", err)
 		}
-		if v.IonMode == "" {
-			v.IonMode = "negative"
-		}
-		if v.IonMode != "negative" && v.IonMode != "positive" {
-			return false, apperr.Msg("离子模式只能是负离子或正离子。")
-		}
-		if v.Workers <= 0 {
-			v.Workers = 4
-		}
-		if v.Workers > 64 {
-			return false, apperr.Msg("并行数不能超过 64。")
+		if err := v.normalize(); err != nil {
+			return false, err
 		}
 		old := p.Params.S4
-		if old != nil && *old == v {
+		if old != nil && equalS4(*old, v) {
 			return false, nil
 		}
 		p.Params.S4 = &v
-		if old == nil || old.IonMode != v.IonMode {
-			MarkStale(p, "s1", true)
-		} else {
-			MarkStale(p, "s4", false)
+		if old != nil && equalS4(*old, S4Params{IonMode: v.IonMode, Workers: old.Workers, Adducts: v.Adducts, MinRho: v.MinRho,
+			MinMzGap: v.MinMzGap, PrecursorPPM: v.PrecursorPPM, FragmentPPM: v.FragmentPPM, MinMatchedPeaks: v.MinMatchedPeaks}) {
+			return true, nil // only the number of workers changed: results are the same, nothing is stale
 		}
+		MarkStale(p, "s4", false)
 	case "plan":
 		// The run plan only; upstream statuses are not touched (CONTRACT.md §8).
 		var v struct {
