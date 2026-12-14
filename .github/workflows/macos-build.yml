@@ -124,6 +124,7 @@ jobs:
     env:
       HAS_CERT: ${{ secrets.MACOS_CERT_P12_BASE64 != '' }}
       HAS_NOTARY: ${{ secrets.ASC_API_KEY_P8_BASE64 != '' }}
+      HAS_HF: ${{ secrets.HF_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -247,3 +248,28 @@ jobs:
           name: MSI2Function-macos-dmg
           path: MSI2Function-*-macos.dmg
           retention-days: 30
+
+      # Download location for the lab: the private Hugging Face dataset repo (needs a
+      # write token in the repository secret HF_TOKEN; skipped without it).
+      - name: Upload the DMG to Hugging Face
+        if: env.HAS_HF == 'true' && github.event_name != 'pull_request'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_REPO: NanyangTechnologicalUniversity/msi2function
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/hf" && "$RUNNER_TEMP/hf/bin/pip" install --quiet "huggingface_hub>=0.34"
+          shasum -a 256 "$DMG" > "$DMG.sha256"
+          "$RUNNER_TEMP/hf/bin/python" - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          repo, dmg = os.environ["HF_REPO"], os.environ["DMG"]
+          for f in (dmg, dmg + ".sha256"):
+              api.upload_file(path_or_fileobj=f, path_in_repo="app/" + os.path.basename(f), repo_id=repo,
+                              repo_type="dataset", commit_message="SpatialMetabo macOS build " + dmg)
+          url = "https://huggingface.co/datasets/%s/resolve/main/app/%s" % (repo, os.path.basename(dmg))
+          print(url)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as s:
+              s.write("DMG on Hugging Face: " + url + chr(10))
+          PY
