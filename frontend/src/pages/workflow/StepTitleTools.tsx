@@ -67,7 +67,7 @@ function HistoryPopover({ p, step, onClose }: { p: Project; step: StepId; onClos
       {!error && !rows && <div className="mut hist-empty">{t('loading')}</div>}
       {rows && rows.length === 0 && <div className="mut hist-empty">{t('histNone')}</div>}
       {rows?.map((r) => {
-        const ch = flatChanges(r.changed);
+        const ch = flatChanges(r.changed ?? []);
         const canRestore = !r.current && (r.status === 'done' || r.status === 'insufficient');
         return (
           <div key={r.runId} className={`hist-row ${r.current ? 'cur' : ''}`}>

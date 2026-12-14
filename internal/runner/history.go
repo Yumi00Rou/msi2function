@@ -90,7 +90,7 @@ func diffParams(then, now map[string]any, stepID string) []ParamChange {
 	for k := range now {
 		keys[k] = true
 	}
-	var out []ParamChange
+	out := []ParamChange{} // never null in JSON
 	for k := range keys {
 		if !reflect.DeepEqual(then[k], now[k]) {
 			out = append(out, ParamChange{Key: stepID + "." + k, Then: then[k], Now: now[k]})
